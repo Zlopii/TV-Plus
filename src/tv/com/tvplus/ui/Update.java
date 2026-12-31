@@ -51,7 +51,7 @@ final class Update {
         h.post(() -> {
             if (a.isFinishing() || a.isDestroyed()) return;
             AlertDialog old = d;
-            AlertDialog.Builder b = new AlertDialog.Builder(a).setMessage(text);
+            AlertDialog.Builder b = new AlertDialog.Builder(a).setMessage(U.rtl ? "\u200f" + text.replace("\n", "\n\u200f") : text);
             if (yes != null) b.setPositiveButton(yes, (x, i) -> { if (go != null) go.run(); });
             if (no != null) b.setNegativeButton(no, (x, i) -> stop = true);
             b.setOnCancelListener(x -> stop = true);
@@ -99,7 +99,7 @@ final class Update {
                 if (stop) return;
                 if (link == null || compare(v, mine) <= 0) { show(have + "\n\n" + (ahead ? waiting(orig) : U.t("You have the newest version.", "יש לך את הגרסה החדשה ביותר.")), U.t("OK", "אישור"), null, null); return; }
                 final String at = link; final long n = size;
-                show(U.t("TV-Plus " + v + " is ready", "TV-Plus " + v + " מוכנה") + "\n" + U.t("You have ", "מותקנת אצלך ") + mine + " · " + (n >> 20) + " MB", U.t("Update", "עדכון"), () -> fetch(at, n, v), U.t("Later", "אחר כך"));
+                show(U.t("TV-Plus " + v + " is ready", "TV-Plus " + v + " מוכנה") + "\n" + U.t("You have ", "מותקנת אצלך ") + mine + " · \u200e" + (n >> 20) + " MB\u200e", U.t("Update", "עדכון"), () -> fetch(at, n, v), U.t("Later", "אחר כך"));
             } catch (Throwable e) {
                 Hooks.log(e);
                 bad(U.t("Could not check for updates. Is the internet connected?", "לא הצלחתי לבדוק אם יש עדכון. יש חיבור לאינטרנט?"), this::check);
@@ -142,11 +142,19 @@ final class Update {
 
     // ---- downloading and installing ----
 
+    /** Back from Android's page with the permission: the update goes on by itself. */
+    private void wait(Runnable go, int seconds) {
+        h.postDelayed(() -> {
+            if (a.isFinishing() || a.isDestroyed() || seconds == 0 || d != null && d.isShowing()) return;
+            if (a.hasWindowFocus() && a.getPackageManager().canRequestPackageInstalls()) go.run(); else wait(go, seconds - 1);
+        }, 1000);
+    }
+
     private void fetch(String link, long size, String v) {
         if (Build.VERSION.SDK_INT >= 26 && !a.getPackageManager().canRequestPackageInstalls()) {
-            show(U.t("Android first needs your permission: allow TV-Plus to install apps, then come back and press Update.", "קודם צריך אישור של אנדרואיד: לאפשר ל-TV-Plus להתקין אפליקציות, ואז לחזור ולבחור עדכון."), U.t("Open settings", "פתיחת ההגדרות"), () -> {
+            show(U.t("Android first needs your permission: allow TV-Plus to install apps, then come back.", "קודם צריך אישור של אנדרואיד: לאפשר ל-TV-Plus להתקין אפליקציות, ואז לחזור לכאן."), U.t("Open settings", "פתיחת ההגדרות"), () -> {
                 for (Intent i : new Intent[]{new Intent("android.settings.MANAGE_UNKNOWN_APP_SOURCES", Uri.parse("package:" + a.getPackageName())), new Intent("android.settings.MANAGE_UNKNOWN_APP_SOURCES"), new Intent("android.settings.SECURITY_SETTINGS"), new Intent("android.settings.SETTINGS")})
-                    try { a.startActivity(i); return; } catch (Throwable e) { Hooks.log("no page " + i.getAction()); }
+                    try { a.startActivity(i); wait(() -> fetch(link, size, v), 300); return; } catch (Throwable e) { Hooks.log("no page " + i.getAction()); }
             }, U.t("Cancel", "ביטול"));
             return;
         }

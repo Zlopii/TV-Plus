@@ -15,7 +15,7 @@ for v in ('values','values-iw'):
         return re.sub(r'\n[^\n<>]*originalIL@ *"</string>','\n"</string>',s)
     sub(A+'/res/%s/strings.xml'%v,text)
 # this app counts its own versions (file VERSION); the number stays above the original's
-v=open(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))+'/VERSION').read().strip(); n=[int(x) for x in v.split('.')]
+v=os.environ.get('TVPLUS_VERSION') or open(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))+'/VERSION').read().strip(); n=[int(x) for x in v.split('.')]
 sub(A+'/apktool.yml',lambda s:re.sub(r'versionName: .*','versionName: '+v,re.sub(r'versionCode: .*','versionCode: %d'%(n[0]*10000+n[1]*100+n[2]),s)))
 # the compiled library looks these nine functions up by name (App_original...), so they must keep it
 def clean(f): return not re.search('media ?box',open(f,encoding='utf8').read().replace('App_original',''),re.I)

@@ -63,15 +63,15 @@ final class Keys extends FrameLayout {
         edit.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence x, int a, int b, int d) { }
             @Override public void onTextChanged(CharSequence x, int a, int b, int d) { }
-            @Override public void afterTextChanged(Editable x) { ask(650); }
+            @Override public void afterTextChanged(Editable x) { if (x.toString().trim().isEmpty()) { sent = ""; asked = false; stage.busy(false); stage.wipe(true); } ask(650); }
         });
-        edit.setOnEditorActionListener((v, id, e) -> { ask(0); fold(); return true; });
+        edit.setOnEditorActionListener((v, id, e) -> { sent = ""; ask(0); fold(); return true; });
         String s0 = h.a.getIntent().getStringExtra("tvpq");
         if (s0 != null) { edit.setText(s0); edit.setSelection(s0.length()); }
         else postDelayed(this::unfold, 250);
     }
 
-    int tall() { return getPaddingTop() + U.px(both ? 112 : 64); }
+    int tall() { return getPaddingTop() + U.px(both ? 118 : note.isEmpty() ? 70 : 96); }
     @Override protected void onMeasure(int a, int b) {
         int w = MeasureSpec.getSize(a);
         setMeasuredDimension(w, tall());
@@ -97,16 +97,20 @@ final class Keys extends FrameLayout {
     private void unfold() { edit.requestFocus(); InputMethodManager m = (InputMethodManager) getContext().getSystemService(Context.INPUT_METHOD_SERVICE); m.showSoftInput(edit, 0); }
 
     void results(List<Rows.R> l) {
-        for (Rows.R x : l) for (Object o : x.cards.items) if (!(o instanceof Rows.Note)) { asked = false; note = ""; removeCallbacks(none); stage.busy(false); }
+        for (Rows.R x : l) for (Object o : x.cards.items) if (!(o instanceof Rows.Note)) { asked = false; note(""); removeCallbacks(none); stage.busy(false); }
         invalidate();
     }
     private final Runnable none = this::nothing;
-    private void nothing() { if (asked) { asked = false; note = U.t("No results", "לא נמצאו תוצאות"); stage.busy(false); invalidate(); } }
+    private void nothing() { if (asked) { asked = false; sent = ""; note(Fix.online() ? U.t("No results", "לא נמצאו תוצאות") : Fix.offline()); stage.busy(false); } }
+    private void note(String s) { boolean was = note.isEmpty(); note = s; if (was != s.isEmpty() && !both) { requestLayout(); stage.room(); } invalidate(); }
+    private boolean pressed;
     private final Runnable go = this::send;
     private void send() {
         String s = edit.getText().toString().trim();
-        if (s.length() < 3 || s.equals(sent)) return;
+        if (s.length() < (pressed ? 2 : 3) || s.equals(sent)) return;
+        if (!Fix.online()) { note(Fix.offline()); return; }
         sent = s;
+        stage.wipe(false);
         asked = true;
         stage.busy(true);
         postDelayed(none, 6000);
@@ -115,7 +119,8 @@ final class Keys extends FrameLayout {
     private void ask(int wait) {
         removeCallbacks(none);
         int n = edit.getText().toString().trim().length();
-        note = n > 0 && n < 3 ? U.t("At least 3 letters", "לפחות 3 אותיות") : "";
+        pressed = wait == 0;
+        note(n > 0 && n < (pressed ? 2 : 3) ? pressed ? U.t("At least 2 letters", "לפחות 2 אותיות") : U.t("Press search for short names", "שם קצר? לחצו חיפוש") : "");
         removeCallbacks(go);
         if (wait == 0) go.run(); else postDelayed(go, wait);
         requestLayout();
@@ -136,6 +141,7 @@ final class Keys extends FrameLayout {
     @Override protected void onDraw(Canvas c) {
         if (note.isEmpty()) return;
         float y = getPaddingTop() + U.px(both ? 85 : 78);
-        if (both) U.line(c, note, small, U.rtl ? U.px(16) : U.px(224), U.rtl ? getWidth() - U.px(224) : getWidth() - U.px(16), y);
+        if (!both) U.line(c, note, small, U.px(24), getWidth() - U.px(24), y + U.px(4));
+        else U.line(c, note, small, U.rtl ? U.px(16) : U.px(224), U.rtl ? getWidth() - U.px(224) : getWidth() - U.px(16), y);
     }
 }

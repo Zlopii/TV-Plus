@@ -32,8 +32,8 @@ public final class Sound extends Service {
         super.onCreate();
         ms = new MediaSession(this, "TV-Plus");
         ms.setCallback(new MediaSession.Callback() {
-            @Override public void onPlay() { act("toggle"); }
-            @Override public void onPause() { act("toggle"); }
+            @Override public void onPlay() { act("play"); }
+            @Override public void onPause() { act("pause"); }
             @Override public void onSkipToNext() { act("next"); }
             @Override public void onSkipToPrevious() { act("prev"); }
             @Override public void onStop() { act("stop"); }
@@ -45,7 +45,8 @@ public final class Sound extends Service {
     private static void act(String s) {
         Deck d = Deck.now;
         if (d == null) return;
-        if (s.equals("toggle")) d.toggle(); else if (s.equals("next")) d.skip(1); else if (s.equals("prev")) d.skip(-1); else d.leave();
+        if (s.equals("play") || s.equals("pause")) { if (d.playing() != s.equals("play")) d.toggle(); }
+        else if (s.equals("toggle")) d.toggle(); else if (s.equals("next")) d.skip(1); else if (s.equals("prev")) d.skip(-1); else { if (d.playing()) d.toggle(); d.leave(); }
     }
 
     @Override public int onStartCommand(Intent i, int f, int id) {

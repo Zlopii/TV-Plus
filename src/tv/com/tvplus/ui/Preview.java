@@ -79,6 +79,8 @@ final class Preview {
 
     // ---- pictures ---------------------------------------------------------
 
+    static void forget() { MEM.evictAll(); }
+
     private static File file(String k) { return new File(U.app.getCacheDir(), "live/" + k + ".jpg"); }
 
     static Bitmap frame(String k) {
@@ -165,15 +167,41 @@ final class Preview {
     private final Runnable goLive = new Runnable() {
         @Override public void run() {
             soon = false;
-            if (stopped || full || focus == null || failed(M.key(focus)) || M.key(focus).equals(main.key)) return;
+            if (!stopped && !full && focus != null && !Fix.online()) { soon = true; h.postDelayed(this, 3000); return; }
+            if (stopped || full || focus == null || paid() || failed(M.key(focus)) || M.key(focus).equals(main.key)) return;
             if (side.resolving) { soon = true; h.postDelayed(this, 250); return; }
             main.open(focus);
         }
     };
 
+    /** On mobile data nothing moves by itself: only the cards get a still picture, now and then. */
+    private boolean paid() { if (!U.PHONE) return false; try { return ((android.net.ConnectivityManager) a.getSystemService(Context.CONNECTIVITY_SERVICE)).isActiveNetworkMetered(); } catch (Throwable e) { return false; } }
+
+    /** Where a channel was left: its key, the clock time (0: live) and whether it was paused. */
+    static final class Place { String key; long at; boolean paused; }
+    Place place() {
+        if (!full || main.player == null || !main.first) return null;
+        long[] s = span();
+        Place p = new Place();
+        p.key = main.key;
+        p.paused = !main.player.getPlayWhenReady();
+        p.at = s != null && s[1] - s[2] > 20000 ? s[2] : 0;
+        return p;
+    }
+    /** After the screen was off: the same place, and still paused if it was. */
+    void play(Video v, Place p) {
+        play(v);
+        if (p == null || !p.key.equals(M.key(v))) return;
+        want = p.at;
+        rest = p.paused;
+    }
+
     /** The menus are leaving: same stream, now with sound. */
     void play(Video v) {
         userAt = 0;
+        rest = false;
+        h.removeCallbacks(again);
+        waited = 0;
         stopped = false;
         on = this;
         full = true;
@@ -190,6 +218,7 @@ final class Preview {
             return;
         }
         main.tries = 0;
+        began = SystemClock.elapsedRealtime();
         want = 0;
         out.waiting(true);
         main.open(v);
@@ -199,15 +228,21 @@ final class Preview {
     void unplay() {
         if (!full) return;
         full = false;
+        h.removeCallbacks(again);
         focusAudio(false);
         sound(0);
-        if (main.player != null) main.player.setPlayWhenReady(true);
+        if (main.player != null) {
+            // Home shows what is on now
+            long[] s = span();
+            if (s != null && s[1] - s[2] > 20000 || !main.player.getPlayWhenReady()) main.player.seekToDefaultPosition();
+            main.player.setPlayWhenReady(true);
+        }
         next(2500);
     }
 
     boolean playing() { return main.player != null && main.player.getPlayWhenReady(); }
     void toggle() {
-        if (main.player == null) return;
+        if (main.player == null) { if (full && focus != null && !main.resolving) play(focus); return; }
         boolean go = !main.player.getPlayWhenReady();
         // goes on where it was left, unless the station has dropped that part by now
         if (go && (span() == null || main.player.getCurrentPosition() < 5000)) main.player.seekToDefaultPosition();
@@ -218,7 +253,18 @@ final class Preview {
 
     private static final long LEAST = 3 * 60_000;
     private final Timeline.Window win = new Timeline.Window();
-    private long want, wanted;
+    private long want, wanted, began;
+    private boolean rest;
+    private int waited;
+    /** A channel that is gone is asked for again and again, quietly, as long as it is looked at. */
+    private final Runnable again = new Runnable() {
+        @Override public void run() {
+            if (!full || stopped || focus == null || main.cur != null) return;
+            if (!Fix.online()) { h.postDelayed(this, 2500); return; }
+            main.tries = 6;
+            main.open(focus);
+        }
+    };
 
     /** What the station still offers, as clock times: its beginning, the live edge and the place being watched. Null when there is nothing to go back to. */
     long[] span() { return span(main); }
@@ -250,6 +296,8 @@ final class Preview {
         if (vol != null) vol.cancel();
         SimpleExoPlayer p = main.player;
         if (p == null) return;
+        // pulling out the headphones stops the sound
+        p.setHandleAudioBecomingNoisy(to > 0);
         vol = ValueAnimator.ofFloat(p.getVolume(), to);
         vol.setDuration(to > 0 ? 450 : 250);
         vol.addUpdateListener(x -> { if (main.player == p) p.setVolume((float) x.getAnimatedValue()); });
@@ -269,6 +317,9 @@ final class Preview {
         } catch (Throwable e) { Hooks.log(e); }
     }
 
+    /** The connection is back: what failed meanwhile gets another chance. */
+    void back() { FAILED.clear(); if (stopped || full) return; next(300); if (focus != null && main.cur == null) { soon = true; h.removeCallbacks(goLive); h.postDelayed(goLive, 300); } }
+
     // ---- pictures for the cards, one by one -------------------------------
 
     private static boolean failed(String k) { Long t = FAILED.get(k); return t != null && SystemClock.elapsedRealtime() - t < 5 * 60_000; }
@@ -279,13 +330,14 @@ final class Preview {
         @Override public void run() {
             if (stopped || full || side.cur != null) return;
             if (main.resolving || soon) { h.postDelayed(this, 700); return; }
+            if (!Fix.online()) { h.postDelayed(this, 5000); return; }
             Video old = null;
             for (Video v : all) {
                 String k = M.key(v);
                 if (failed(k)) continue;
                 File f = file(k);
                 if (!f.exists()) { side.open(v); return; }
-                if (old == null && System.currentTimeMillis() - f.lastModified() > FRESH) old = v;
+                if (old == null && System.currentTimeMillis() - f.lastModified() > (paid() ? 6 : 1) * FRESH) old = v;
             }
             if (old != null) side.open(old); else h.postDelayed(this, 60_000);
         }
@@ -301,6 +353,7 @@ final class Preview {
         String key;
         boolean resolving, first;
         int tries, dark;
+        long asked, found;
 
         Slot(View v) { view = v; }
 
@@ -310,6 +363,7 @@ final class Preview {
             key = M.key(v);
             first = false;
             dark = 0;
+            asked = SystemClock.elapsedRealtime();
             resolving = true;
             h.removeCallbacks(giveUp);
             h.postDelayed(giveUp, 14000);
@@ -328,6 +382,7 @@ final class Preview {
         void resolved(String k, Video v) {
             if (stopped || cur == null || !k.substring(1).equals(key) || !resolving) return;
             resolving = false;
+            found = SystemClock.elapsedRealtime();
             try {
                 Uri u = Uri.parse(v.videoUrl);
                 String ua = WebapiSingleton.userAgent == null ? Utils.getUserAgent() : WebapiSingleton.userAgent;
@@ -356,7 +411,7 @@ final class Preview {
                     player.setVideoSurfaceView((SurfaceView) view);
                     player.addTextOutput(c -> { if (cues != null) cues.onCues(c); });
                 }
-                player.setVolume(this == main && full ? 1 : 0);
+                player.setVolume(this == main && full && !rest ? 1 : 0);
                 player.addListener(this);
                 player.addVideoListener(this);
                 player.prepare(m);
@@ -369,10 +424,18 @@ final class Preview {
             String k = key;
             Video v = cur;
             Hooks.log("no picture: " + k);
-            if (this == main && full && ++tries < 3) { close(); out.waiting(true); main.open(v); return; }
-            FAILED.put(k, SystemClock.elapsedRealtime());
+            // some stations refuse the first requests and answer a moment later
+            if (this == main && full && Fix.online() && ++tries < 7 && SystemClock.elapsedRealtime() - began < 24000) {
+                close();
+                out.waiting(true);
+                h.postDelayed(() -> { if (full && !stopped && focus == v && main.cur == null) main.open(v); }, 700);
+                return;
+            }
+            // without a connection it is not the channel's fault
+            if (Fix.online()) FAILED.put(k, SystemClock.elapsedRealtime());
             close();
-            if (this == main) { if (full) out.failed(k); } else next(300);
+            if (this != main) next(300);
+            else if (full) { out.failed(k); h.removeCallbacks(again); h.postDelayed(again, Fix.online() ? Math.min(30000, 4000 << Math.min(3, waited++)) : 2500); }
         };
 
         @Override public void onRenderedFirstFrame() {
@@ -380,9 +443,10 @@ final class Preview {
             h.removeCallbacks(giveUp);
             boolean was = first;
             first = true;
-            if (!was) { long[] s = span(this); Hooks.log("timeline " + key + " " + (s == null ? player.getDuration() / 1000 + " s, live only" : (s[1] - s[0]) / 60000 + " min, clock " + (win.windowStartTimeMs == C.TIME_UNSET ? "none" : (win.windowStartTimeMs + win.getDurationMs() - System.currentTimeMillis()) / 1000 + " s"))); }
+            if (!was) { long[] s = span(this); Hooks.log("picture " + key + " after " + (SystemClock.elapsedRealtime() - asked) + " ms (address " + (found - asked) + "), " + (s == null ? player.getDuration() / 1000 + " s, live only" : (s[1] - s[0]) / 60000 + " min, clock " + (win.windowStartTimeMs == C.TIME_UNSET ? "none" : (win.windowStartTimeMs + win.getDurationMs() - System.currentTimeMillis()) / 1000 + " s"))); }
             if (this == main && want > 0) { long x = want; want = 0; seek(x); }
-            if (this == main) { tries = 0; out.waiting(false); if (!was) out.live(key, true); if (full) sound(1); }
+            if (this == main && rest) { rest = false; player.setPlayWhenReady(false); }
+            if (this == main) { tries = 0; waited = 0; FAILED.remove(key); out.waiting(false); if (!was) out.live(key, true); if (full) sound(1); }
             else h.postDelayed(grab, 600);
         }
 
@@ -462,9 +526,9 @@ final class Preview {
             if (this != main) return;
             if (cues != null) cues.onCues(Collections.emptyList());
             // an empty video layer still costs the box a full screen of work per frame
-            h.postDelayed(rest, 400);
+            h.postDelayed(gone, 400);
         }
-        private final Runnable rest = new Runnable() { @Override public void run() { if (player == null && !full) view.setVisibility(View.INVISIBLE); } };
+        private final Runnable gone = new Runnable() { @Override public void run() { if (player == null && !full) view.setVisibility(View.INVISIBLE); } };
     }
 
     com.google.android.exoplayer2.text.TextOutput cues;

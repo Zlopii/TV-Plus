@@ -103,7 +103,10 @@ final class Rows extends RecyclerView.Adapter<Rows.VH> {
             grid.setItemAnimator(null);
             grid.setHasFixedSize(true);
             grid.setHorizontalSpacing(U.px(22));
-            grid.setWindowAlignment(BaseGridView.WINDOW_ALIGN_NO_EDGE);
+            // the end of a row fills the screen instead of leaving one card alone
+            grid.setWindowAlignment(BaseGridView.WINDOW_ALIGN_HIGH_EDGE);
+            grid.setWindowAlignmentPreferKeyLineOverHighEdge(true);
+            grid.setPaddingRelative(0, 0, U.px(96), 0);
             grid.setWindowAlignmentOffset(U.px(262));
             grid.setWindowAlignmentOffsetPercent(BaseGridView.WINDOW_ALIGN_OFFSET_PERCENT_DISABLED);
             grid.setItemAlignmentOffset(0);
@@ -199,7 +202,7 @@ final class Rows extends RecyclerView.Adapter<Rows.VH> {
         }
 
         int kind(Object o) {
-            if (r.kind == M.POSTER && r.icon != null && o instanceof VodGridItem && ((VodGridItem) o).level <= 0) return M.ALL;
+            if (r.kind == M.POSTER && r.icon != null && o instanceof VodGridItem && ((VodGridItem) o).level <= 0 && !(((VodGridItem) o).videoUrl + "").startsWith("{")) return M.ALL;
             return o instanceof Note ? M.WIDE : r.kind;
         }
         M model(int i) { return i < 0 || i >= items.size() ? null : M.of(items.get(i), kind(items.get(i))); }
@@ -216,7 +219,7 @@ final class Rows extends RecyclerView.Adapter<Rows.VH> {
             h.from = this;
             Card c = (Card) h.itemView;
             // pictures decide once per row whether it is a poster row
-            c.onAspect = judged || c.getContext() instanceof com.example.idan.box.ui.VodEpisodesBrowserActivity || r.kind != M.WIDE || r.icon != null ? null : tall -> {
+            c.onAspect = judged || c.getContext() instanceof com.example.idan.box.ui.VodEpisodesBrowserActivity || r.kind != M.WIDE || r.icon != null && !r.icon.equals("fav") ? null : tall -> {
                 if (judged) return;
                 judged = true;
                 if (tall) c.post(() -> { r.kind = M.POSTER; notifyDataSetChanged(); if (r.cards.changed != null) r.cards.changed.run(); });

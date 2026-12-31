@@ -24,6 +24,7 @@ public final class Hooks {
             FragmentActivity a = f.getActivity();
             if (a == null) return;
             cur = a;
+            if (com.example.idan.box.Utils.getCureentActivity() == null) com.example.idan.box.Utils.setCureentActivity(a);
             U.init(a);
             bars(a, true);
             a.getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
@@ -105,7 +106,8 @@ public final class Hooks {
 
     /** Playlists: the original writes the file in the background and reads it at once, so the first opening came up empty. */
     public static boolean write(String text, java.io.File f) {
-        if (text == null || !f.getName().contains(".m3u")) return false;
+        if (text == null || !f.getName().contains(".m3u") && !f.getName().equals("myiptv.list")) return false;
+        if (f.getParentFile() != null) f.getParentFile().mkdirs();
         java.io.File t = new java.io.File(f.getPath() + ".part");
         try (java.io.OutputStream o = new java.io.FileOutputStream(t)) { o.write(text.getBytes("UTF-8")); }
         catch (Throwable e) { log(e); return false; }
@@ -148,12 +150,16 @@ public final class Hooks {
     /** A list of channels was added: the page under the form is read again. */
     static boolean fresh;
 
+    /** Milliseconds since the app was started. */
+    static long age() { return android.os.Build.VERSION.SDK_INT >= 24 ? android.os.SystemClock.elapsedRealtime() - android.os.Process.getStartElapsedRealtime() : 0; }
+
+
     /** Short messages in the look of the app. */
     public static android.widget.Toast toast(android.content.Context c, CharSequence s, int length) {
         try {
             U.init(c);
             android.widget.TextView v = new android.widget.TextView(c);
-            if (s != null && s.toString().startsWith("Server was")) fresh = true;
+            if (s != null && (s.toString().startsWith("Server was") || s.toString().startsWith("Nickname already"))) fresh = true;
             v.setText(word(s));
             v.setTextColor(U.INK);
             v.setTypeface(U.T[1]);
@@ -202,19 +208,19 @@ public final class Hooks {
     /** The new home screen has no place in the old list to remember. */
     public static boolean home() { return home; }
 
-    private static Activity of(android.content.Context c) {
-        while (!(c instanceof Activity) && c instanceof android.content.ContextWrapper) c = ((android.content.ContextWrapper) c).getBaseContext();
-        return c instanceof Activity ? (Activity) c : com.example.idan.box.Utils.getCureentActivity();
-    }
-
     /** BACK in a login window also leaves the empty screen under it. */
     public static void dialog(android.app.Dialog d) {
-        final Activity a = of(d.getContext());
+        final Activity a = Fix.of(d.getContext());
         d.setOnCancelListener(x -> { if (a != null) a.finish(); });
     }
 
     /** The players' own question (go on from the last place?), in the look of the rest. */
     public static void ask(android.app.AlertDialog d) {
+        style(d);
+        Deck p = Deck.now;
+        if (p != null && Fix.of(d.getContext()) == p.getContext()) p.question(d);
+    }
+    static void style(android.app.AlertDialog d) {
         try {
             U.init(d.getContext());
             U.way(d.getWindow().getDecorView());
@@ -235,6 +241,9 @@ public final class Hooks {
                 m.setPadding(U.px(24), U.px(26), U.px(24), U.px(16));
             }
             ViewGroup bar = (ViewGroup) d.getButton(-1).getParent();
+            bar.setMinimumHeight(U.px(76) + bar.getPaddingTop() + bar.getPaddingBottom());
+            // the frame around the buttons must not take the focus from them
+            for (android.view.ViewParent q = bar; q instanceof ViewGroup; q = q.getParent()) { ((ViewGroup) q).setFocusable(false); if (android.os.Build.VERSION.SDK_INT >= 26) ((ViewGroup) q).setDefaultFocusHighlightEnabled(false); }
             for (int i = 0; i < bar.getChildCount(); i++) if (!(bar.getChildAt(i) instanceof android.widget.Button)) bar.getChildAt(i).setVisibility(View.GONE);
             if (bar instanceof android.widget.LinearLayout) ((android.widget.LinearLayout) bar).setGravity(android.view.Gravity.CENTER);
             for (int i : new int[]{-1, -2, -3}) {
@@ -281,7 +290,7 @@ public final class Hooks {
             {"Enter iptv name and address :", "שם לבחירתך וכתובת של רשימת ערוצים (M3U)"}, {"Ok", "הוספה"}, {"Cancel", "ביטול"}, {"name", "שם"}, {"https://", "כתובת, למשל https://…"}, {"QR סריקת", "סריקת QR"},
             {"הכנס את מספר הטלפון +(972)52 5123456", "מספר הטלפון שלך בטלגרם"}, {"הזן את הקוד אשר התקבל בטלגרם :", "הקוד שהגיע אליך בטלגרם"}, {"הזן את הסיסמה לאימות דו-שלבי :", "הסיסמה שלך לאימות דו-שלבי"}};
     /** The original is partly English in the middle of Hebrew. */
-    private static CharSequence word(CharSequence s) { if (U.he && s != null) for (String[] w : WORDS) if (w[0].contentEquals(s)) return w[1]; return s; }
+    private static CharSequence word(CharSequence s) { if (U.he && s != null) for (String[] w : WORDS) if (w[0].contentEquals(s)) return w[1]; return Fix.word(s); }
 
     /** The original's login windows for phones: proper fields, the right keyboard, and a way back. */
     public static android.app.AlertDialog form(android.app.AlertDialog.Builder b) {
@@ -289,7 +298,7 @@ public final class Hooks {
         try {
             U.init(d.getContext());
             U.way(d.getWindow().getDecorView());
-            final Activity a = of(b.getContext());
+            final Activity a = Fix.of(b.getContext());
             // BACK leaves the empty screen under the window too
             d.setOnCancelListener(x -> { if (a != null) a.finish(); });
             d.setCanceledOnTouchOutside(false);
@@ -353,7 +362,8 @@ public final class Hooks {
             all.get(0).requestFocus();
             d.getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | android.view.WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM);
             d.getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE | android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
-            all.get(0).postDelayed(() -> { android.view.inputmethod.InputMethodManager k = (android.view.inputmethod.InputMethodManager) U.app.getSystemService(android.content.Context.INPUT_METHOD_SERVICE); k.showSoftInput(all.get(0), 0); }, 250);
+            // the keyboard only comes once the window has the focus
+            for (int ms : new int[]{250, 700}) all.get(0).postDelayed(() -> { if (!d.isShowing()) return; if (d.getCurrentFocus() == null) all.get(0).requestFocus(); android.view.inputmethod.InputMethodManager k = (android.view.inputmethod.InputMethodManager) U.app.getSystemService(android.content.Context.INPUT_METHOD_SERVICE); k.showSoftInput(d.getCurrentFocus() != null ? d.getCurrentFocus() : all.get(0), 0); }, ms);
         } catch (Throwable e) { log(e); }
         return d;
     }
@@ -400,8 +410,23 @@ public final class Hooks {
     static boolean canSmall(Activity a) { return android.os.Build.VERSION.SDK_INT >= 26 && a.getPackageManager().hasSystemFeature("android.software.picture_in_picture"); }
     private static android.app.PictureInPictureParams.Builder form(float x) {
         x = Math.max(.45f, Math.min(2.35f, x));
-        return new android.app.PictureInPictureParams.Builder().setAspectRatio(new android.util.Rational(Math.round(x * 1000), 1000));
+        android.app.PictureInPictureParams.Builder b = new android.app.PictureInPictureParams.Builder().setAspectRatio(new android.util.Rational(Math.round(x * 1000), 1000));
+        // one button in the small window: pause or go on
+        String act = U.app.getPackageName() + ".TOGGLE";
+        if (!listens) {
+            listens = true;
+            android.content.BroadcastReceiver r = new android.content.BroadcastReceiver() { @Override public void onReceive(android.content.Context c, android.content.Intent i) { try { pressed(); } catch (Throwable e) { log(e); } } };
+            if (android.os.Build.VERSION.SDK_INT >= 33) U.app.registerReceiver(r, new android.content.IntentFilter(act), 4); else U.app.registerReceiver(r, new android.content.IntentFilter(act));
+        }
+        boolean plays = Live.now != null ? Live.now.playing() : Deck.now != null && Deck.now.playing();
+        String t = plays ? U.t("Pause", "השהיה") : U.t("Play", "ניגון");
+        return b.setActions(java.util.Collections.singletonList(new android.app.RemoteAction(android.graphics.drawable.Icon.createWithResource("android", plays ? android.R.drawable.ic_media_pause : android.R.drawable.ic_media_play), t, t,
+                android.app.PendingIntent.getBroadcast(U.app, 9, new android.content.Intent(act).setPackage(U.app.getPackageName()), android.app.PendingIntent.FLAG_UPDATE_CURRENT | android.app.PendingIntent.FLAG_IMMUTABLE))));
     }
+    private static boolean listens;
+    private static void pressed() { if (Live.now != null) Live.now.toggle(); else if (Deck.now != null) Deck.now.toggle(); }
+    /** A film still in the small window makes room for the next choice. */
+    static void shutSmall() { Deck d = Deck.now; if (d != null && android.os.Build.VERSION.SDK_INT >= 24 && ((Activity) d.getContext()).isInPictureInPictureMode()) ((Activity) d.getContext()).finish(); }
     static void small(Activity a, float x) {
         try { com.example.idan.box.Classes.WebapiSingleton.isInPicInPic = true; if (!a.enterPictureInPictureMode(form(x).build())) com.example.idan.box.Classes.WebapiSingleton.isInPicInPic = false; }
         catch (Throwable e) { com.example.idan.box.Classes.WebapiSingleton.isInPicInPic = false; log(e); }
@@ -412,13 +437,13 @@ public final class Hooks {
     static void auto(Activity a, boolean on, float x) {
         last = x;
         auto = on;
-        try { if (android.os.Build.VERSION.SDK_INT >= 31 && canSmall(a)) a.setPictureInPictureParams(form(x).setAutoEnterEnabled(on).build()); } catch (Throwable e) { log(e); }
+        try { if (canSmall(a)) { android.app.PictureInPictureParams.Builder b = form(x); if (android.os.Build.VERSION.SDK_INT >= 31) b.setAutoEnterEnabled(on); a.setPictureInPictureParams(b.build()); } } catch (Throwable e) { log(e); }
     }
     public static void left(Activity a) {
         try {
             if (android.os.Build.VERSION.SDK_INT >= 31 || !canSmall(a)) return;
             Deck d = Deck.now;
-            if (watching(a) || d != null && d.getContext() == a && d.seen() && d.playing()) small(a, last);
+            if (watching(a) && Live.now != null && Live.now.playing() || d != null && d.getContext() == a && d.seen() && d.playing()) small(a, last);
         } catch (Throwable e) { log(e); }
     }
 
@@ -436,12 +461,29 @@ public final class Hooks {
                 }
                 return false;
             }
-            if (what == 1) return kept;
+            if (what == 1) {
+                // the small window was closed with its cross: that is the end of the film
+                if (kept || !d.seen() || d.dismissed()) return kept;
+                d.hold();
+                return kept = true;
+            }
             // back on the screen: the running player is taken as it is
             boolean k = kept;
             kept = false;
+            if (k) d.unhold();
             return k;
         } catch (Throwable e) { log(e); return false; }
     }
-    private static boolean kept;
+    static boolean kept;
+
+    /** A player that was kept while the app was out of sight ends with its page. */
+    public static void gone(Fragment f) {
+        try {
+            java.lang.reflect.Field x = f.getClass().getDeclaredField("mPlayer");
+            x.setAccessible(true);
+            if (x.get(f) == null) return;
+            kept = false;
+            f.getClass().getMethod("releasePlayer").invoke(f);
+        } catch (Throwable e) { log(e); }
+    }
 }

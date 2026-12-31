@@ -6,6 +6,20 @@ import com.squareup.picasso.*;
 
 /** Loads the item pictures the same way the original cards address them. */
 final class Img {
+    private static com.squareup.picasso.LruCache memory;
+
+    /** The picture library keeps a fixed amount of pictures in memory, and none while the app is not on screen. */
+    static void setup(Context c) {
+        if (memory != null) return;
+        memory = new com.squareup.picasso.LruCache(U.PHONE ? 12 << 20 : 20 << 20);
+        try { Picasso.setSingletonInstance(new Picasso.Builder(c).memoryCache(memory).build()); } catch (IllegalStateException already) { return; }
+        c.registerComponentCallbacks(new android.content.ComponentCallbacks2() {
+            @Override public void onTrimMemory(int level) { if (level >= TRIM_MEMORY_RUNNING_LOW) { memory.clear(); Preview.forget(); } }
+            @Override public void onLowMemory() { onTrimMemory(TRIM_MEMORY_COMPLETE); }
+            @Override public void onConfigurationChanged(android.content.res.Configuration n) { }
+        });
+    }
+
     static RequestCreator req(Context c, String u) {
         if (u == null || u.isEmpty()) return null;
         try {

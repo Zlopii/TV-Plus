@@ -294,14 +294,14 @@ final class Rows extends RecyclerView.Adapter<Rows.VH> {
         }
 
         int kind(Object o) {
-            if (r.kind == M.POSTER && r.icon != null && o instanceof VodGridItem && ((VodGridItem) o).level <= 0) return M.ALL;
+            if (r.kind == M.POSTER && r.icon != null && o instanceof VodGridItem && ((VodGridItem) o).level <= 0 && !(((VodGridItem) o).videoUrl + "").startsWith("{")) return M.ALL;
             return o instanceof Note ? M.WIDE : r.kind;
         }
         M model(int i) { return i < 0 || i >= items.size() ? null : M.of(items.get(i), kind(items.get(i))); }
 
         /** Pictures decide once per row whether it is a row of posters. */
         Card.OnAspect judge(Card c) {
-            return judged || c.getContext() instanceof com.example.idan.box.ui.VodEpisodesBrowserActivity || r.kind != M.WIDE || r.icon != null ? null : tall -> {
+            return judged || c.getContext() instanceof com.example.idan.box.ui.VodEpisodesBrowserActivity || r.kind != M.WIDE || r.icon != null && !r.icon.equals("fav") ? null : tall -> {
                 if (judged) return;
                 judged = true;
                 if (tall) c.post(() -> { r.kind = M.POSTER; notifyDataSetChanged(); if (changed != null) changed.run(); });

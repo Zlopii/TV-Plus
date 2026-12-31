@@ -28,6 +28,13 @@ def manifest(s):
         if name.endswith('ui.MainActivity') and 'supportsPictureInPicture' not in t: t=t.replace('<activity ','<activity android:supportsPictureInPicture="true" android:resizeableActivity="true" android:launchMode="singleTop" ',1)
         return t
     s=re.sub(r'<activity [^>]*>',act,s)
+    # Android itself shows the opening picture: the icon leads straight to Home, without a window in between
+    m=re.search(r'\s*<activity [^>]*android:name="com\.tvplus\.ui\.Open"[^>]*>(\s*<intent-filter>.*?</intent-filter>)\s*</activity>',s,re.S)
+    if m:
+        s=s[:m.start()]+s[m.end():]; i=s.index('</activity>',s.index('android:name="com.example.idan.box.ui.MainActivity"'))+len('</activity>')
+        s=s[:i]+'\n        <activity-alias android:exported="true" android:name="com.tvplus.ui.Open" android:targetActivity="com.example.idan.box.ui.MainActivity">'+m.group(1)+'\n        </activity-alias>'+s[i:]
+    # a font for emoji nobody needs was fetched at every start
+    s=re.sub(r'\s*<meta-data android:name="androidx\.emoji2\.text\.EmojiCompatInitializer"[^>]*/>','',s)
     if 'com.tvplus.ui.Sound' not in s: s=s.replace('    </application>','        <service android:exported="false" android:foregroundServiceType="mediaPlayback" android:name="com.tvplus.ui.Sound"/>\n    </application>')
     if 'permission.FOREGROUND_SERVICE"' not in s: s=s.replace('    <uses-permission ','    <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>\n    <uses-permission ',1)
     return s

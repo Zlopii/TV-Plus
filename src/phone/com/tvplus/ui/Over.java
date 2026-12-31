@@ -161,17 +161,17 @@ final class Over extends FrameLayout {
         put(prev, w / 2 - m, cy, U.px(52)); put(next, w / 2 + m, cy, U.px(52));
         boolean late = src.live() == 2;
         if (whole || sound) {
-            float all = 0, gap = U.px(10), hh = U.px(46);
+            float all = 0, gap = U.px(10), hh = U.px(46), corner = src.full() != null ? z + gap : 0;
             int n = 0;
             for (Tap x : more) all += x.wants((int) hh) + gap;
             if (late) all += edge.wants((int) hh) + gap;
             float room = w - 2 * side, y = sound ? cy + U.px(far ? 128 : 78) : h - safe.bottom - U.px(14) - hh, x = sound ? (w - all + gap) / 2 : side;
             // names go when they do not fit
-            boolean tight = all - gap > room;
+            boolean tight = all - gap + corner > room;
             for (Tap v : more) { float ww = tight ? U.px(64) : v.wants((int) hh); see(v, true); put(v, at(x, ww), y, ww, hh); x += ww + gap; }
             see(edge, late);
-            if (late) { float ww = edge.wants((int) hh); put(edge, sound ? at(x, ww) : at(w - side - ww, ww), y, ww, hh); }
-            see(wide, src.full() != null && !late);
+            if (late) { float ww = edge.wants((int) hh); put(edge, sound ? at(x, ww) : at(w - side - corner - ww, ww), y, ww, hh); }
+            see(wide, src.full() != null);
             put(wide, at(w - side - z, z), y - U.px(1), z, z);
             x0 = sound ? U.px(28) : side + U.px(2); x1 = w - x0;
             lineY = sound ? cy + U.px(72) : more.isEmpty() && !late && src.full() == null ? h - safe.bottom - U.px(30) : y - U.px(22);
@@ -186,6 +186,8 @@ final class Over extends FrameLayout {
             x0 = U.px(14); x1 = w - x0;
             lineY = h - U.px(12);
         }
+        // the end of the line lies where the phone expects its BACK gesture
+        if (android.os.Build.VERSION.SDK_INT >= 29) setSystemGestureExclusionRects(far && (shown || sound) ? Collections.singletonList(new Rect(0, Math.round(lineY - U.px(24)), Math.round(w), Math.round(lineY + U.px(24)))) : Collections.<Rect>emptyList());
     }
 
     @Override protected void onSizeChanged(int w, int h, int x, int y) { low = null; refresh(); }
@@ -200,6 +202,12 @@ final class Over extends FrameLayout {
     private final Runnable single = () -> show(!shown);
 
     /** Buttons that are not to be seen take no touches, and a pull may begin on top of one. */
+    /** The second tap of a double tap that opened this must not press a button. */
+    long deaf;
+    @Override public boolean dispatchTouchEvent(MotionEvent e) { return SystemClock.uptimeMillis() < deaf || super.dispatchTouchEvent(e); }
+    /** Brightness goes back to what the phone wants. */
+    void plain() { WindowManager.LayoutParams p = a.getWindow().getAttributes(); if (p.screenBrightness >= 0) { p.screenBrightness = -1; a.getWindow().setAttributes(p); } }
+
     @Override public boolean onInterceptTouchEvent(MotionEvent e) {
         if (!shown && !sound) return true;
         if (e.getActionMasked() == MotionEvent.ACTION_DOWN) { dx = e.getX(); dy = e.getY(); move = NONE; }
@@ -284,6 +292,8 @@ final class Over extends FrameLayout {
         long[] sp = src.span();
         if (sp == null) return;
         long now = SystemClock.uptimeMillis();
+        // at the live edge there is nothing to jump to
+        if (d > 0 && (goal >= 0 ? goal : sp[2]) > sp[1] - 4000) return;
         if (now - jumped > 900 || d != side0) sum = 0;
         side0 = d;
         jumped = now;
@@ -423,7 +433,10 @@ final class Over extends FrameLayout {
         float v = Math.min(1, (1200 - (now - jumped)) / 300f);
         q.setColor(Color.argb((int) (0x2b * v), 255, 255, 255));
         float R = h * .9f, cx = side0 < 0 ? w * .3f - R : w * .7f + R;
+        c.save();
+        c.clipRect(0, 0, w, h);
         c.drawCircle(cx, h / 2, R, q);
+        c.restore();
         q.setAlpha(255);
         String x = sum + U.t(" s", " שנ'");
         k.setColor(U.INK); k.setAlpha((int) (255 * v));

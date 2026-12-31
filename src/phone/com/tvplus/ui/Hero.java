@@ -64,7 +64,7 @@ final class Hero extends View {
 
     @Override public boolean onTouchEvent(MotionEvent e) {
         switch (e.getActionMasked()) {
-            case MotionEvent.ACTION_DOWN: x0 = e.getX(); y0 = e.getY(); move = 0; down = true; invalidate(); return true;
+            case MotionEvent.ACTION_DOWN: if (an != null) { an.cancel(); an = null; dx = 0; } x0 = e.getX(); y0 = e.getY(); move = 0; down = true; invalidate(); return true;
             case MotionEvent.ACTION_MOVE:
                 float mx = e.getX() - x0, my = e.getY() - y0;
                 if (move == 0 && Math.hypot(mx, my) > slop) { move = pager && n > 1 && Math.abs(mx) > Math.abs(my) ? 1 : 2; down = false; if (move == 1) getParent().requestDisallowInterceptTouchEvent(true); invalidate(); }
@@ -81,8 +81,9 @@ final class Hero extends View {
         }
         return true;
     }
+    private android.animation.ValueAnimator an;
     private void glide(float from) {
-        android.animation.ValueAnimator v = android.animation.ValueAnimator.ofFloat(from, 0);
+        android.animation.ValueAnimator v = an = android.animation.ValueAnimator.ofFloat(from, 0);
         v.setDuration(300);
         v.setInterpolator(U.EASE);
         v.addUpdateListener(z -> { dx = (float) z.getAnimatedValue(); invalidate(); });

@@ -28,6 +28,57 @@ import org.videolan.libvlc.MediaPlayer;
  * The players themselves stay as they are, with their subtitles, places to go on from and downloads; only their old buttons are gone.
  */
 final class Deck extends FrameLayout {
+    static Deck now;
+    /** Longest length of what is on; a film without a connection does not turn into a live channel. */
+    private long known;
+    private boolean begun, zappedTo, fill;
+    private final Mend mend = new Mend(new Mend.Of() {
+        @Override public SimpleExoPlayer exo() { return Deck.this.exo(); }
+        @Override public boolean begun() { return begun; }
+        @Override public Video video() { return Deck.this.now(); }
+        @Override public Activity act() { return a; }
+    });
+    /** True: a mistake of the player is taken care of. */
+    boolean broke(ExoPlaybackException e) {
+        boolean b = mend.broke(e, zappedTo);
+        if (mend.note != null && mode == OFF && ready) mode(INFO);
+        invalidate();
+        return b;
+    }
+    private void fresh() { mend.end(); begun = false; known = 0; zappedTo = true; }
+    @Override protected void onDetachedFromWindow() { super.onDetachedFromWindow(); if (now == this) now = null; mend.end(); }
+
+    /** "Go on where you were?": the film waits for the answer, and BACK leaves without touching the old place. */
+    void question(android.app.AlertDialog d) {
+        Fix.asked = true;
+        Fix.asking = (Video) get("mVideo");
+        SimpleExoPlayer p = exo();
+        if (p != null) p.setPlayWhenReady(false);
+        d.setOnKeyListener((x, k, e) -> {
+            if (k != KeyEvent.KEYCODE_BACK) return false;
+            if (e.getAction() == KeyEvent.ACTION_UP && !e.isCanceled()) a.finish();
+            return true;
+        });
+        d.setOnDismissListener(x -> { if (a.isFinishing()) return; Fix.asked = false; SimpleExoPlayer q = exo(); if (q != null) q.setPlayWhenReady(true); });
+    }
+
+    private float ratio() { SimpleExoPlayer p = exo(); Format v = p == null ? null : p.getVideoFormat(); return v == null || v.height <= 0 || v.width <= 0 ? 16 / 9f : (v.rotationDegrees % 180 == 0 ? v.width * v.pixelWidthHeightRatio / v.height : v.height / (v.width * v.pixelWidthHeightRatio)); }
+    /** The whole picture, or the whole screen; the original stretched everything to the shape of the television. */
+    private void shape() {
+        SimpleExoPlayer p = exo();
+        if (p == null || p.getVideoFormat() == null || !(f instanceof com.example.idan.box.Support.VideoSupportFragmentExt)) return;
+        SurfaceView v = ((com.example.idan.box.Support.VideoSupportFragmentExt) f).getSurfaceView();
+        float w = getWidth(), h = getHeight(), x = ratio(), s = w / Math.max(1, h);
+        if (v == null || w == 0) return;
+        if (Math.abs(x - s) >= .03f) { if (x > s != fill) h = w / x; else w = h * x; }
+        ViewGroup.LayoutParams l = v.getLayoutParams();
+        int g = l instanceof FrameLayout.LayoutParams ? ((FrameLayout.LayoutParams) l).gravity : Gravity.CENTER;
+        if (l.width == Math.round(w) && l.height == Math.round(h) && g == Gravity.CENTER) return;
+        l.width = Math.round(w); l.height = Math.round(h);
+        if (l instanceof FrameLayout.LayoutParams) ((FrameLayout.LayoutParams) l).gravity = Gravity.CENTER;
+        v.setLayoutParams(l);
+    }
+
     private static final int OFF = 0, INFO = 1, FULL = 2, PANEL = 3;
     private final Activity a;
     private final Fragment f;
@@ -50,6 +101,8 @@ final class Deck extends FrameLayout {
         this.f = f;
         item = m;
         video = now();
+        now = this;
+        Fix.asked = false;
         setClipChildren(false);
         setFocusable(true);
         setFocusableInTouchMode(true);
@@ -71,7 +124,7 @@ final class Deck extends FrameLayout {
 
     /** Puts the old buttons, their shade, the clock and the sound bars away. */
     private void bare() {
-        for (String n : new String[]{"playback_controls_dock", "playback_fragment_background", "clock", "blast"}) {
+        for (String n : new String[]{"playback_controls_dock", "playback_fragment_background", "clock", "blast", "progress", "progressBar", "progress_indicator"}) {
             int i = getResources().getIdentifier(n, "id", a.getPackageName());
             View v = i == 0 ? null : a.findViewById(i);
             if (v != null && v.getVisibility() == VISIBLE) v.setVisibility(n.equals("playback_controls_dock") ? GONE : INVISIBLE);
@@ -101,18 +154,20 @@ final class Deck extends FrameLayout {
         SimpleExoPlayer p = exo();
         if (p != null) {
             long d = p.getDuration();
+            // after an error the length is only known from before
+            if (d == C.TIME_UNSET && known > 0) return known;
             return d == C.TIME_UNSET || d <= 0 || !p.isCurrentWindowSeekable() || p.isCurrentWindowDynamic() && d < 180_000 ? 0 : d;
         }
         PlaybackBaseControlGlue<?> g = glue();
         return g == null ? 0 : Math.max(0, g.getDuration());
     }
-    private boolean live() { SimpleExoPlayer p = exo(); return p != null ? p.isCurrentWindowDynamic() || ready && p.getDuration() == C.TIME_UNSET : ready && length() == 0; }
+    private boolean live() { SimpleExoPlayer p = exo(); return p != null ? p.isCurrentWindowDynamic() || ready && p.getDuration() == C.TIME_UNSET && known == 0 && begun : ready && length() == 0; }
     private boolean audio() { SimpleExoPlayer p = exo(); return p != null ? ready && p.getVideoFormat() == null && p.getAudioFormat() != null : air() != null; }
     private Air air() { View v = f.getView(); if (v instanceof ViewGroup) for (int i = 0; i < ((ViewGroup) v).getChildCount(); i++) if (((ViewGroup) v).getChildAt(i) instanceof Air) return (Air) ((ViewGroup) v).getChildAt(i); return null; }
 
     private void toggle() {
         PlaybackBaseControlGlue<?> g = glue();
-        if (g == null) return;
+        if (g == null || mend.push()) return;
         if (playing()) g.pause(); else g.play();
     }
 
@@ -141,6 +196,7 @@ final class Deck extends FrameLayout {
                         q.setAccessible(true);
                         l.setCurrentPosition(n);
                         zapped = 60;
+                        fresh();
                         q.invoke(f, v);
                         return;
                     }
@@ -163,6 +219,7 @@ final class Deck extends FrameLayout {
         PlaybackBaseControlGlue<?> g = glue();
         if (g == null) return;
         goal = -1;
+        if (many()) fresh();
         try { if (d > 0) g.next(); else g.previous(); } catch (Throwable e) { Hooks.log(e); }
         zapped = 60;
         if (mode == OFF) mode(INFO); else stay();
@@ -181,6 +238,8 @@ final class Deck extends FrameLayout {
     private void look() {
         long now = SystemClock.uptimeMillis();
         SimpleExoPlayer p = exo();
+        // the film waits for the answer
+        if (Fix.asked && p != null && p.getPlayWhenReady()) p.setPlayWhenReady(false);
         long t = at();
         if (t != last) { last = t; moved = now; }
         boolean had = ready;
@@ -190,7 +249,14 @@ final class Deck extends FrameLayout {
         // VLC says nothing when an address is dead
         if (!ready && vp != null && vp.getPlayerState() >= 5) { if (ended == 0) ended = now; else if (now - ended > 2000) { Hooks.toast(U.app, (U.rtl ? "\u200f" : "") + item.title + U.t(" is not available right now", " לא זמין כרגע"), 1).show(); a.finish(); return; } }
         else if (vp != null && ready && vp.getPlayerState() == 6) { if (ended == 0) ended = now; else if (now - ended > 3000 && !many()) { a.finish(); return; } }
-        wait = ready && (p != null ? s == Player.STATE_BUFFERING : playing() && now - moved > 900);
+        if (p != null) {
+            if (s == Player.STATE_READY) { begun = true; known = Math.max(known, p.getDuration() == C.TIME_UNSET || p.isCurrentWindowDynamic() ? 0 : p.getDuration()); }
+            if (s == Player.STATE_READY || s == Player.STATE_BUFFERING) Fix.seen(p, p.getCurrentPosition(), known);
+            mend.look(s == Player.STATE_READY);
+        }
+        shape();
+        wait = mend.busy || ready && (p != null ? s == Player.STATE_BUFFERING : playing() && now - moved > 900);
+        if (ready && !had) Hooks.log("film after " + Host.tapped() + " ms");
         if (ready && !had && !audio()) mode(INFO);
         PlaybackSupportFragmentExt o = (PlaybackSupportFragmentExt) f;
         // while these count as visible the original neither leaves at the end nor on BACK
@@ -212,7 +278,7 @@ final class Deck extends FrameLayout {
 
     // ---- what is shown ----------------------------------------------------
 
-    private final Runnable hide = () -> { if (mode != PANEL && goal < 0) { if (playing() || audio()) mode(OFF); else stay(); } };
+    private final Runnable hide = () -> { if (mode != PANEL && goal < 0) { if (mend.note == null && playing() || audio()) mode(OFF); else stay(); } };
     private void stay() { removeCallbacks(hide); if (mode != OFF) postDelayed(hide, mode == INFO ? 4500 : 8000); }
 
     private void mode(int m) {
@@ -416,7 +482,7 @@ final class Deck extends FrameLayout {
             String cc = U.t("Subtitles", "כתוביות"), au = U.t("Audio", "שמע");
             if (!sound && (!stream || !tracks(C.TRACK_TYPE_TEXT).isEmpty())) bs.add(new B("subs", cc, 0, () -> choose(cc, tracks(C.TRACK_TYPE_TEXT))));
             if (tracks(C.TRACK_TYPE_AUDIO).size() > 1) bs.add(new B("radio", au, 0, () -> choose(au, tracks(C.TRACK_TYPE_AUDIO))));
-            if (!sound) bs.add(new B("fill", U.t("Picture size", "גודל תמונה"), 0, () -> { Object g = glue(); try { g.getClass().getMethod("onScaleUp").invoke(g); } catch (Throwable e) { Hooks.log(e); } }));
+            if (!sound) bs.add(new B("fill", exo() == null ? U.t("Picture size", "גודל תמונה") : fill ? U.t("Whole picture", "תמונה מלאה") : U.t("Fill screen", "מילוי מסך"), 0, () -> { if (exo() != null) { fill = !fill; shape(); low.build(false); return; } Object g = glue(); try { g.getClass().getMethod("onScaleUp").invoke(g); } catch (Throwable e) { Hooks.log(e); } }));
             if (!sound && android.os.Build.VERSION.SDK_INT >= 26 && a.getPackageManager().hasSystemFeature("android.software.picture_in_picture")) bs.add(new B("small", U.t("Small window", "חלון קטן"), 0, Deck.this::small));
             Playlist pl = list();
             if (pl != null) { String st = "radio".equals(pl.getVideoForPosition(0).module) ? U.t("Stations", "תחנות") : U.t("Channels", "ערוצים"); bs.add(new B("list", st, 0, () -> stations(st))); }
@@ -440,7 +506,7 @@ final class Deck extends FrameLayout {
                 U.line(c, item.title, t, l, e, U.px(754));
             }
             long n = length(), here = goal >= 0 ? goal : at();
-            StringBuilder b = new StringBuilder();
+            StringBuilder b = new StringBuilder(sound || item.show.equals(item.title) || item.title.contains(item.show) ? "" : item.show);
             if (!sound) for (String x : item.meta.length > 0 ? item.meta : new String[]{item.sub}) if (x != null && x.length() > 0 && !x.equals(U.t("Live", "שידור חי"))) b.append(b.length() > 0 ? "     " : "").append(x);
             if (!sound && !stream && n > 0) b.append(b.length() > 0 ? "     " : "").append(U.t("Ends at ", "נגמר ב-")).append(new SimpleDateFormat("HH:mm", Locale.US).format(new Date(System.currentTimeMillis() + n - here)));
             float gap = 0;
@@ -518,6 +584,12 @@ final class Deck extends FrameLayout {
     @Override protected void dispatchDraw(Canvas c) {
         super.dispatchDraw(c);
         long now = SystemClock.uptimeMillis();
+        if (mend.note != null) {
+            float y = getHeight() / 2f + U.px(110), z = said.measureText(mend.note) / 2 + U.px(36);
+            ring.setStyle(Paint.Style.FILL); ring.setColor(0xe61a1d1f);
+            c.drawRoundRect(getWidth() / 2f - z, y - U.px(46), getWidth() / 2f + z, y + U.px(26), U.px(36), U.px(36), ring);
+            U.center(c, mend.note, said, 0, getWidth(), y);
+        }
         if (!wait) { low.slow = 0; low.spin = false; return; }
         if (low.slow == 0) low.slow = now;
         low.spin = true;
@@ -532,5 +604,6 @@ final class Deck extends FrameLayout {
         }
         postInvalidateOnAnimation();
     }
+    private final TextPaint said = U.paint(30, 2, U.INK);
     private final Paint ring = new Paint(Paint.ANTI_ALIAS_FLAG);
 }

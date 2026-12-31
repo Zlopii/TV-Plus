@@ -30,6 +30,7 @@ final class Host {
     private final Map<Long, List<Object>> popular = new HashMap<>();
     Runnable refresh;
     private final Set<Object> asked = new HashSet<>();
+    private final android.os.Handler s0 = new android.os.Handler(android.os.Looper.getMainLooper());
 
     private Host(Fragment f, int type) { this.f = f; a = f.requireActivity(); this.type = type; }
 
@@ -56,6 +57,49 @@ final class Host {
         return M.clean(v.title).replace("Moviedb", "").trim();
     }
 
+    private String was = "";
+    private String state() {
+        android.content.SharedPreferences p = Utils.getDefaultSharedPref(a);
+        StringBuilder b = new StringBuilder();
+        try { b.append(Utils.isAppShow(a)); } catch (Throwable e) { Hooks.log(e); }
+        try { b.append(Utils.getFavoritePosAsString(a)); } catch (Throwable e) { Hooks.log(e); }
+        return b.toString();
+    }
+    /** Programmes that are over give way to the next one; the original looks only now and then. */
+    boolean next() {
+        boolean any = false;
+        ObjectAdapter all = rows();
+        if (type != HOME || all == null) return false;
+        for (int i = 0; i < all.size(); i++) if (all.get(i) instanceof ListRow) for (Object o : list(((ListRow) all.get(i)).getAdapter())) if (o instanceof Video && M.isLive((Video) o)) {
+            Video v = (Video) o;
+            if (M.of(v, M.LIVE).progress < 1) continue;
+            String old = v.title;
+            try { Utils.setEpgToChannel(v); } catch (Throwable e) { Hooks.log(e); }
+            any |= !String.valueOf(old).equals(v.title);
+        }
+        return any;
+    }
+
+    private static String tried = "";
+    /** Did something change that only a new Home shows? */
+    boolean changed() {
+        String s = state();
+        if (!was.isEmpty() && !s.equals(was)) { was = s; return true; }
+        was = s;
+        try {
+            // favourites that are not in their row yet
+            int n = 0, there = 0;
+            for (String x : new String[]{"staticFavVodList", "staticFavVideoList"}) { Field f = Utils.class.getDeclaredField(x); f.setAccessible(true); List<?> l = (List<?>) f.get(null); if (l != null) n += l.size(); }
+            ObjectAdapter all = rows();
+            if (all == null || all.size() == 0) return false;
+            for (int i = 0; i < all.size(); i++) if (all.get(i) instanceof ListRow && ((ListRow) all.get(i)).getHeaderItem() != null && is(M.clean(((ListRow) all.get(i)).getHeaderItem().getName()), R.string.FAVORITE_CATEGORY)) there = ((ListRow) all.get(i)).getAdapter().size();
+            String k = n + "/" + there;
+            if (n == there || k.equals(tried)) return false;
+            tried = k;
+            return true;
+        } catch (Throwable e) { Hooks.log(e); return false; }
+    }
+
     void open() {
         if (type != HOME) return;
         java.io.File v = new java.io.File(a.getFilesDir(), "version.txt");
@@ -77,14 +121,15 @@ final class Host {
     private boolean kan() {
         VodGridItem v = source();
         if (v == null || type == HOME) return false;
-        if (v.videoUrl != null && v.videoUrl.contains("kan.org.il")) return true;
-        if (v.vodSubCatItems != null) for (VodGridItem x : v.vodSubCatItems) if (x.videoUrl != null && x.videoUrl.contains("kan.org.il")) return true;
+        if (kan(v.videoUrl)) return true;
+        if (v.vodSubCatItems != null) for (VodGridItem x : v.vodSubCatItems) if (kan(x.videoUrl)) return true;
         return false;
     }
+    private static boolean kan(String u) { return u != null && (u.contains("kan.org.il") || u.contains("kankids.org.il")); }
 
     /** Why a page stayed empty. */
     String silent() {
-        return kan() ? U.t("Kan's website is not letting apps in right now. Try again later. Kan's live channels are not affected.",
+        return !Fix.online() ? Fix.offline() + U.t(". The page opens by itself as soon as it is back.", ". הדף ייפתח מעצמו ברגע שהחיבור יחזור.") : kan() ? U.t("Kan's website is not letting apps in right now. Try again later. Kan's live channels are not affected.",
                 "האתר של כאן לא מאפשר כרגע גישה לאפליקציות. כדאי לנסות שוב מאוחר יותר. השידורים החיים של כאן לא מושפעים.")
                 : U.t("This source is not answering right now", "המקור לא מגיב כרגע");
     }
@@ -136,11 +181,32 @@ final class Host {
                 Object first = l.isEmpty() ? null : l.get(0);
                 if (first instanceof VodGridItem && tmdb(((VodGridItem) first).id) && ((VodGridItem) first).level <= 1 && !(f instanceof VodEpisodesBrowserGridFragment)) kind = M.POSTER;
                 else if (first instanceof VodGridItem && "IPTV".equals(((VodGridItem) first).category)) kind = M.LOGO;
-                if (l.isEmpty()) l.add(new Rows.Note(kan() ? silent() : name.isEmpty() ? U.t("Nothing here", "אין כאן תוכן") : name));
+                if (l.isEmpty()) l.add(new Rows.Note(kan() ? silent() : name.contains("לא נמצא") || name.contains("אין ") ? name : U.t("Nothing here", "אין כאן תוכן")));
             }
+            if (type == LIST) newest(l);
             out.add(new Rows.R(name + "#" + n, name, kind, icon, row, row.getAdapter(), l));
         }
+        if (type == LIST && out.size() > 1) {
+            // the newest season first; pages that already do so stay as they are
+            int up = 0, down = 0, last = -1;
+            for (Rows.R r : out) { int s = season(r.title); if (s < 0) { up = 0; down = 1; break; } if (last >= 0) { if (s > last) up++; else down++; } last = s; }
+            if (up > 0 && down == 0) Collections.reverse(out);
+        }
         return out;
+    }
+
+    private static final java.util.regex.Pattern SEASON = java.util.regex.Pattern.compile("(?:עונה|Season)\\s+(\\d+)");
+    private static int season(String s) { java.util.regex.Matcher m = SEASON.matcher(s); return m.find() ? Integer.parseInt(m.group(1)) : -1; }
+    /** Cards that are nothing but seasons, oldest first, are turned round. */
+    private static void newest(List<Object> l) {
+        int last = -1;
+        if (l.size() < 2) return;
+        for (Object o : l) {
+            int s = o instanceof VodGridItem && !"yes".equals(((VodGridItem) o).isPlay) ? season(M.clean(((VodGridItem) o).title)) : -1;
+            if (s <= last) return;
+            last = s;
+        }
+        Collections.reverse(l);
     }
 
     private void add(List<Object> l, long id) { List<Object> x = popular.get(id); if (x != null) l.addAll(x); }
@@ -199,9 +265,18 @@ final class Host {
 
     private boolean extra(Object o) { for (List<Object> l : popular.values()) for (Object x : l) if (x == o) return true; return false; }
 
+    private long opened;
+    private static long tapped;
+    /** Milliseconds since a card was chosen. */
+    static long tapped() { return SystemClock.elapsedRealtime() - tapped; }
     void click(Stage s, Card c, Rows.R r) {
         Object o = c.m.item;
         if (o == null || o instanceof Rows.Note) return;
+        // the second of two quick presses would open another film over the first
+        long tap = SystemClock.elapsedRealtime();
+        if (tap - opened < 1500) return;
+        if (o instanceof Video && !(type == HOME && M.isLive((Video) o)) || o instanceof VodGridItem) opened = tap;
+        tapped = tap;
         Hooks.log("click " + c.m.title);
         if (type == HOME && o instanceof Video && M.isLive((Video) o) && !outside() && s.watch((Video) o)) return;
         Preview.userClick();
@@ -271,7 +346,9 @@ final class Host {
         int n = x.size();
         if (n == 0 || pos < n - 5) return;
         String k = System.identityHashCode(r.row) + ":" + n;
-        if (!asked.add(k)) return;
+        if (!Fix.online() || !asked.add(k)) return;
+        // nothing came: it may be asked for again
+        s0.postDelayed(() -> { if (x.size() == n) asked.remove(k); }, 12000);
         try {
             OnItemViewSelectedListener l = (OnItemViewSelectedListener) TvpApp.selected((BrowseSupportFragment) f);
             if (l != null) l.onItemSelected(null, x.get(n - 1), TvpRow.holder(a, r.row), r.row);

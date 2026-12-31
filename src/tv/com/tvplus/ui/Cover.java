@@ -15,9 +15,9 @@ import java.lang.reflect.Field;
 
 /** Lies over the original player until its first picture is there: the art of the chosen item instead of a black screen. */
 final class Cover extends View {
-    private static Bitmap art;
-    private static M item;
-    private static long at;
+    private static final class Pick { Bitmap b; M m; long at; }
+    /** The last choices: whoever taps twice gets the name of what really starts. */
+    private static final java.util.LinkedList<Pick> PICKS = new java.util.LinkedList<>();
     private final Bitmap pic;
     private final String name;
     private final M what;
@@ -32,7 +32,18 @@ final class Cover extends View {
     private boolean leaving;
 
     /** What was on screen when something was chosen. */
-    static void remember(Bitmap b, M m) { art = b; item = m; at = SystemClock.elapsedRealtime(); }
+    static void remember(Bitmap b, M m) {
+        Pick p = new Pick();
+        p.b = b; p.m = m; p.at = SystemClock.elapsedRealtime();
+        PICKS.addFirst(p);
+        while (PICKS.size() > 3) PICKS.removeLast();
+        Hooks.shutSmall();
+    }
+    private static Pick pick(Video v) {
+        Pick last = PICKS.isEmpty() || SystemClock.elapsedRealtime() - PICKS.getFirst().at > 90000 ? null : PICKS.getFirst();
+        if (v != null) for (Pick p : PICKS) if (SystemClock.elapsedRealtime() - p.at < 90000 && M.of(v, p.m.kind).title.equals(p.m.title)) return p;
+        return last;
+    }
 
     static void put(Activity a, Object f) {
         U.init(a);
@@ -44,10 +55,10 @@ final class Cover extends View {
 
     private Cover(Context c, Object f) {
         super(c);
-        boolean mine = SystemClock.elapsedRealtime() - at < 90000;
         Video v = ((Activity) c).getIntent().getParcelableExtra(com.example.idan.box.ui.VideoDetailsActivity.VIDEO);
-        pic = mine ? art : null;
-        what = mine && item != null ? item : v == null ? new M() : M.of(v, M.WIDE);
+        Pick p = pick(v);
+        pic = p == null ? null : p.b;
+        what = p != null ? p.m : v == null ? new M() : M.of(v, "radio".equals(v.module) ? M.RADIO : M.WIDE);
         name = what.title;
         fragment = f;
         for (Class<?> k = f.getClass(); k != null && field == null; k = k.getSuperclass()) for (String n : new String[]{"mPlayer", "mMediaPlayer"}) if (field == null) try { field = k.getDeclaredField(n); field.setAccessible(true); } catch (NoSuchFieldException ignored) { }

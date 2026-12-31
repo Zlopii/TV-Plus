@@ -49,10 +49,11 @@ final class Keys extends View {
         invalidate();
     }
 
-    private final Runnable none = () -> { if (asked) { note = U.t("No results", "לא נמצאו תוצאות"); invalidate(); } };
+    private final Runnable none = () -> { if (asked) { note = Fix.online() ? U.t("No results", "לא נמצאו תוצאות") : Fix.offline(); invalidate(); } };
     private final Runnable go = () -> {
         String s = q.trim();
         if (s.length() < 3) return;
+        if (!Fix.online()) { note = Fix.offline(); invalidate(); return; }
         asked = true;
         postDelayed(none, 5000);
         try { TvpApp.provider((SearchSupportFragment) host.f).onQueryTextChange(s); } catch (Throwable e) { Hooks.log(e); }
@@ -97,10 +98,11 @@ final class Keys extends View {
         invalidate();
     }
 
+    boolean last() { return row == 3; }
     private int cols() { return row < 3 ? 10 : fn.size(); }
 
     @Override public boolean onKeyDown(int k, KeyEvent e) {
-        int in = U.rtl ? KeyEvent.KEYCODE_DPAD_LEFT : KeyEvent.KEYCODE_DPAD_RIGHT, out = U.rtl ? KeyEvent.KEYCODE_DPAD_RIGHT : KeyEvent.KEYCODE_DPAD_LEFT;
+        int in = turned() ? KeyEvent.KEYCODE_DPAD_LEFT : KeyEvent.KEYCODE_DPAD_RIGHT, out = turned() ? KeyEvent.KEYCODE_DPAD_RIGHT : KeyEvent.KEYCODE_DPAD_LEFT;
         if (k == in) { if (col < cols() - 1) col++; }
         else if (k == out) { if (col > 0) col--; }
         else if (k == KeyEvent.KEYCODE_DPAD_UP) {
@@ -120,7 +122,10 @@ final class Keys extends View {
         return true;
     }
 
+    /** Latin letters and digits run from left to right, whatever the page does. */
+    private boolean turned() { return U.rtl && (row == 3 || set == 0); }
     private void cell(int rw, int i, RectF o) {
+        if (U.rtl && rw < 3 && set != 0) i = 9 - i;
         float x0 = U.px(262), full = U.px(1010), g = U.px(10), h = U.px(68), n = rw < 3 ? 10 : fn.size();
         float w = (full - g * (n - 1)) / n, x = x0 + i * (w + g), y = U.px(212) + rw * (h + g);
         if (U.rtl) x = getWidth() - x - w;

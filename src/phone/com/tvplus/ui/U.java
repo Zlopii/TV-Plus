@@ -15,6 +15,7 @@ import java.util.HashMap;
 
 /** Shared measures, colours, fonts, icons and logos of the new design. */
 final class U {
+    static final boolean PHONE = true;
     static final int BG = 0xff0e1011, PANEL = 0xff1a1d1f, HI = 0xff2b2f32, LO = 0xff212527, KEY = 0xff25292c,
             INK = 0xfff8f6f1, SOFT = 0xffd3d2ce, DIM = 0xffa3a5a4, OFF = 0xff868a8b, ACC = 0xffffcb45, LIVE = 0xffd92f37, DARK = 0xff111314;
     /** Corner radius of cards and of buttons. */
@@ -37,6 +38,7 @@ final class U {
         // the app has a language of its own; the phone's must not turn half a page around
         he = rtl = !"en".equals(com.example.idan.box.Utils.getLanguage_key(c.getApplicationContext() != null ? c.getApplicationContext() : c));
         app = c.getApplicationContext();
+        Img.setup(app);
         if (T[0] == null) {
             int[] w = {400, 600, 700, 800};
             for (int i = 0; i < 4; i++) {
@@ -48,6 +50,8 @@ final class U {
 
     static void way(View v) { v.setLayoutDirection(rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR); }
     static int px(float v) { return Math.round(v * s); }
+    /** A stretch of time, read from left to right in every language. */
+    static String span(String a, String b) { return (rtl ? "\u200f" : "") + "\u200e" + a + " - " + b + "\u200e"; }
     static String t(String en, String heb) { return he ? heb : en; }
 
     /** weight: 0 regular, 1 semibold, 2 bold, 3 extrabold */
@@ -127,7 +131,7 @@ final class U {
             case "glglz": return "glglz";
             case "glz": return "glz";
             case "kan-88": case "88": return "radio88";
-            case "103fm": return "radio103fm";
+            case "103fm": case "90fm": case "97fm": case "100fm": case "102fm": return "radio" + tag;
             case "99fm": case "eco99fm": case "eco99": return "eco99fm";
         }
         return null;

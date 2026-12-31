@@ -21,7 +21,7 @@ import java.util.*;
 
 /** What lies over a channel in full screen: programme, channels, sound and subtitles. Nothing at all while watching. */
 final class Live extends FrameLayout {
-    interface Owner { void zap(Video v); void back(); void fill(boolean on); }
+    interface Owner { void zap(Video v); void back(); void fill(boolean on); void find(); }
 
     private static final int OFF = 0, INFO = 1, FULL = 2, PANEL = 3;
     private final Owner owner;
@@ -87,8 +87,11 @@ final class Live extends FrameLayout {
         strip.setAdapter(cards);
         strip.setSelectedPosition(at);
         setVisibility(VISIBLE);
+        info.error = null;
+        info.wait = false;
         info.set(list.get(at));
         goal = -1;
+        digits = "";
         mode(INFO);
         List<EpgItemDto> l = epg();
         if (!l.isEmpty()) Hooks.log("guide " + l.size() + " from " + (System.currentTimeMillis() / 1000 - Math.min(l.get(0).start, l.get(0).end)) / 60 + " min ago");
@@ -107,7 +110,7 @@ final class Live extends FrameLayout {
     Video current() { return list.get(at); }
 
     void waiting(boolean w) { info.wait = w; info.error = null; info.invalidate(); if (w && mode == OFF && on) mode(INFO); else stay(); }
-    void failed() { info.wait = false; info.error = U.t("This channel is not answering right now", "הערוץ לא מגיב כרגע"); info.invalidate(); mode(INFO); }
+    void failed() { info.wait = false; info.error = Fix.online() ? U.t("This channel is not answering right now", "הערוץ לא מגיב כרגע") : Fix.offline(); info.invalidate(); mode(INFO); }
     void refresh() { if (on) info.set(current()); }
 
     private final Runnable hide = this::fadeOut;
@@ -128,6 +131,18 @@ final class Live extends FrameLayout {
         else if (m == PANEL) panel.requestFocus();
         else { setFocusableInTouchMode(true); requestFocus(); }
         stay();
+    }
+
+    private String digits = "";
+    private final Runnable dial = this::dial;
+    private void dial() {
+        removeCallbacks(dial);
+        String x = digits;
+        digits = "";
+        info.invalidate();
+        if (x.isEmpty() || !on) return;
+        for (int i = 0; i < list.size(); i++) if (x.replaceFirst("^0+", "").equals(M.of(list.get(i), M.LIVE).number)) { if (i != at) { go(i); mode(INFO); } return; }
+        Hooks.toast(getContext(), U.t("There is no channel " + x, "אין ערוץ " + x), 0).show();
     }
 
     private void zap(int d) {
@@ -152,18 +167,24 @@ final class Live extends FrameLayout {
         boolean down = e.getAction() == KeyEvent.ACTION_DOWN, once = down && e.getRepeatCount() == 0;
         boolean ok = k == KeyEvent.KEYCODE_DPAD_CENTER || k == KeyEvent.KEYCODE_ENTER || k == KeyEvent.KEYCODE_NUMPAD_ENTER;
         if (k == KeyEvent.KEYCODE_BACK) {
-            if (!down && !e.isCanceled()) { if (mode == PANEL) mode(FULL); else if (mode == FULL) mode(OFF); else owner.back(); }
+            if (!down && !e.isCanceled()) { if (mode == PANEL) { mode(FULL); bar.requestFocus(); } else if (mode == FULL) mode(OFF); else owner.back(); }
             return true;
         }
         if (k == KeyEvent.KEYCODE_VOLUME_UP || k == KeyEvent.KEYCODE_VOLUME_DOWN || k == KeyEvent.KEYCODE_VOLUME_MUTE) return false;
         if (k == KeyEvent.KEYCODE_CHANNEL_UP || k == KeyEvent.KEYCODE_MEDIA_NEXT || k == KeyEvent.KEYCODE_PAGE_UP) { if (once) zap(1); return true; }
         if (k == KeyEvent.KEYCODE_CHANNEL_DOWN || k == KeyEvent.KEYCODE_MEDIA_PREVIOUS || k == KeyEvent.KEYCODE_PAGE_DOWN) { if (once) zap(-1); return true; }
         if (k == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE || k == KeyEvent.KEYCODE_MEDIA_PLAY || k == KeyEvent.KEYCODE_MEDIA_PAUSE || k == KeyEvent.KEYCODE_MEDIA_STOP) {
-            if (once) { pre.toggle(); if (mode == OFF) mode(INFO); else stay(); info.invalidate(); }
+            if (once && !(k == KeyEvent.KEYCODE_MEDIA_PLAY && pre.playing()) && !((k == KeyEvent.KEYCODE_MEDIA_PAUSE || k == KeyEvent.KEYCODE_MEDIA_STOP) && !pre.playing())) { pre.toggle(); if (mode == OFF) mode(INFO); else stay(); info.invalidate(); }
             return true;
         }
         if (k == KeyEvent.KEYCODE_MEDIA_REWIND || k == KeyEvent.KEYCODE_MEDIA_FAST_FORWARD) { if (down) move(k == KeyEvent.KEYCODE_MEDIA_REWIND ? -1 : 1, e.getRepeatCount()); return true; }
         if (mode == PANEL) { if (down) panel.key(k, ok && once); return true; }
+        // the number of a channel, one digit after the other
+        int n = k >= KeyEvent.KEYCODE_0 && k <= KeyEvent.KEYCODE_9 ? k - KeyEvent.KEYCODE_0 : k >= KeyEvent.KEYCODE_NUMPAD_0 && k <= KeyEvent.KEYCODE_NUMPAD_9 ? k - KeyEvent.KEYCODE_NUMPAD_0 : -1;
+        if (n >= 0) { if (once) { digits = (digits.length() > 2 ? "" : digits) + n; removeCallbacks(dial); postDelayed(dial, 1400); if (mode == OFF) mode(INFO); else stay(); info.invalidate(); } return true; }
+        if (ok && !digits.isEmpty()) { if (once) dial.run(); return true; }
+        if (k == KeyEvent.KEYCODE_SEARCH) { if (!down) owner.find(); return true; }
+        if (ok && once && info.error != null && mode != FULL) { info.error = null; info.wait = true; info.invalidate(); owner.zap(current()); return true; }
         if (mode != FULL) {
             if (!down) return true;
             if ((k == KeyEvent.KEYCODE_DPAD_LEFT || k == KeyEvent.KEYCODE_DPAD_RIGHT) && move(k == KeyEvent.KEYCODE_DPAD_LEFT ? -1 : 1, e.getRepeatCount())) return true;
@@ -263,8 +284,8 @@ final class Live extends FrameLayout {
             boolean can = s != null && a < now && b > s[0] / 1000 + 60, cut = can && a < s[0] / 1000;
             final long to = a * 1000;
             String day = d.format(new Date(a * 1000));
-            l.add(new Panel.Item(M.clean(x.name), (day.equals(today) ? "" : day + "  ") + f.format(new Date(a * 1000)) + " - " + f.format(new Date(b * 1000)) + (cut ? U.t("  ·  from ", "  ·  זמין מ-") + hm(s[0]) : ""), a <= here && here < b,
-                    can ? () -> { goal = -1; removeCallbacks(land); pre.seek(to); if (!pre.playing()) pre.toggle(); mode(INFO); info.invalidate(); } : null, can, b <= now && !can));
+            l.add(new Panel.Item(M.clean(x.name), (day.equals(today) ? "" : day + "  ") + U.span(f.format(new Date(a * 1000)), f.format(new Date(b * 1000))) + (cut ? U.t("  ·  from ", "  ·  זמין מ-") + hm(s[0]) : ""), a <= here && here < b,
+                    can ? () -> { goal = -1; removeCallbacks(land); pre.seek(to); if (!pre.playing()) pre.toggle(); mode(INFO); info.invalidate(); } : () -> Hooks.toast(getContext(), a > now ? U.t("Begins at ", "מתחיל ב-") + hm(a * 1000) : a <= now && b > now ? U.t("On now", "משודר עכשיו") : U.t("The station no longer keeps this programme", "התוכנית כבר לא זמינה לצפייה חוזרת"), 0).show(), can, b <= now && !can));
             if (l.size() > 80) break;
         }
         return l;
@@ -287,6 +308,12 @@ final class Live extends FrameLayout {
         @Override protected void onDraw(Canvas c) {
             if (m == null) return;
             float w = getWidth(), a = U.px(96);
+            if (mode == INFO && error == null && !wait && !pre.playing()) {
+                // paused: seen from the sofa without reading
+                float o = U.px(60), cx = w / 2, cy = U.px(540) - low.getTranslationY();
+                q.setColor(0x99000000); c.drawCircle(cx, cy, o, q); q.setColor(U.INK);
+                U.icon(c, "pause", cx - U.px(28), cy - U.px(28), U.px(56), U.INK);
+            }
             c.drawRect(0, U.px(190), w, getHeight() + U.px(20), shade);
             Bitmap lg = U.logo(m.logo);
             float x = a, y = U.px(420);
@@ -308,7 +335,7 @@ final class Live extends FrameLayout {
             float part = m.progress;
             if (late) for (EpgItemDto i : epg()) {
                 long i0 = Math.min(i.start, i.end) * 1000, i1 = Math.max(i.start, i.end) * 1000;
-                if (here >= i0 && here < i1) { title = M.clean(i.name); meta = new String[]{hm(i0) + " - " + hm(i1)}; break; }
+                if (here >= i0 && here < i1) { title = M.clean(i.name); meta = new String[]{U.span(hm(i0), hm(i1))}; break; }
             }
             // the one place red is used
             String tag = late && error == null && pre.playing() ? ago(sp[1] - here) : error != null ? U.t("OFFLINE", "לא זמין") : pre.playing() || wait ? U.t("LIVE", "חי") : U.t("PAUSED", "מושהה");
@@ -328,7 +355,7 @@ final class Live extends FrameLayout {
                 q.setStyle(Paint.Style.FILL);
                 postInvalidateOnAnimation();
             }
-            U.line(c, error != null ? error : title, t, a, w - a, U.px(516));
+            U.line(c, !digits.isEmpty() ? digits + "…" : error != null ? error : title, t, a, w - a, U.px(516));
             StringBuilder b = new StringBuilder();
             for (String e : meta) if (e.length() > 0) b.append(b.length() > 0 ? "     " : "").append(e);
             U.line(c, b, s, a, w - a, U.px(564));
@@ -383,6 +410,7 @@ final class Live extends FrameLayout {
         Bar(Context c) { super(c); setFocusable(true); setFocusableInTouchMode(true); if (android.os.Build.VERSION.SDK_INT >= 26) setDefaultFocusHighlightEnabled(false); }
         private void add(String n, String i, Runnable a) { names.add(n); icons.add(i); acts.add(a); }
         void build() {
+            String was = sel < icons.size() ? icons.get(sel) : "";
             names.clear(); icons.clear(); acts.clear();
             add(pre.playing() ? U.t("Pause", "השהיה") : U.t("Play", "ניגון"), pre.playing() ? "pause" : "play", () -> { pre.toggle(); build(); info.invalidate(); });
             long[] s = pre.span();
@@ -391,7 +419,10 @@ final class Live extends FrameLayout {
             if (tracks(C.TRACK_TYPE_AUDIO).size() > 1) add(U.t("Audio", "שמע"), "radio", () -> choose(U.t("Audio", "שמע"), tracks(C.TRACK_TYPE_AUDIO)));
             if (!tracks(C.TRACK_TYPE_TEXT).isEmpty()) add(U.t("Subtitles", "כתוביות"), "subs", () -> choose(U.t("Subtitles", "כתוביות"), tracks(C.TRACK_TYPE_TEXT)));
             add(fill ? U.t("Fit picture", "התאמה למסך") : U.t("Fill screen", "מילוי מסך"), "fill", () -> { fill = !fill; owner.fill(fill); build(); });
-            sel = Math.min(sel, names.size() - 1);
+            // the same button stays chosen when others come and go
+            int i = icons.indexOf(was.equals("play") ? "pause" : was.equals("pause") ? "play" : was);
+            if (i < 0) i = icons.indexOf(was);
+            sel = i >= 0 ? i : Math.max(0, Math.min(sel, names.size() - 1));
             invalidate();
         }
         private void choose(String t, List<Panel.Item> l) { panel.set(t, l); mode(PANEL); }
@@ -426,9 +457,9 @@ final class Live extends FrameLayout {
     static final class Panel extends View {
         static final class Item {
             final String text, sub; final boolean on; final Runnable act;
-            boolean can, gone;
+            boolean can, gone, note;
             Item(String t, String s, boolean o, Runnable a) { text = t; sub = s; on = o; act = a; }
-            Item(String t, String s, boolean o, Runnable a, boolean c, boolean g) { this(t, s, o, a); can = c; gone = g; }
+            Item(String t, String s, boolean o, Runnable a, boolean c, boolean g) { this(t, s, o, a); can = c; gone = g; note = !c; }
         }
         private List<Item> l = new ArrayList<>();
         private String title = "";
@@ -462,7 +493,9 @@ final class Live extends FrameLayout {
                 setContentDescription(l.get(n).text);
             }
             if (ok && sel < l.size() && l.get(sel).act != null) {
+                boolean told = l.get(sel).gone || !l.get(sel).can && l.get(sel).note;
                 l.get(sel).act.run();
+                if (told) return;
                 List<Item> x = new ArrayList<>();
                 for (int i = 0; i < l.size(); i++) x.add(new Item(l.get(i).text, l.get(i).sub, i == sel, l.get(i).act, l.get(i).can, l.get(i).gone));
                 l = x;

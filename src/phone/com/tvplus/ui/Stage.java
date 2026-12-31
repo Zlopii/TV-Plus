@@ -84,7 +84,7 @@ final class Stage extends FrameLayout implements Rows.Owner, Rail.Owner, Preview
         grid.setAdapter(rows);
         grid.addOnScrollListener(new RecyclerView.OnScrollListener() {
             @Override public void onScrolled(RecyclerView v, int x, int y) { place(); if (y != 0) preview.touched(); }
-            @Override public void onScrollStateChanged(RecyclerView v, int s) { if (s == RecyclerView.SCROLL_STATE_DRAGGING && keys != null) keys.fold(); if (s == RecyclerView.SCROLL_STATE_IDLE) { jumping = false; place(); } }
+            @Override public void onScrollStateChanged(RecyclerView v, int s) { if (s == RecyclerView.SCROLL_STATE_DRAGGING) { picked = -1; if (keys != null) keys.fold(); } if (s == RecyclerView.SCROLL_STATE_IDLE) { jumping = false; place(); } }
         });
         grid.addOnLayoutChangeListener((v, a1, b1, c1, d1, a2, b2, c2, d2) -> post(this::place));
         addView(grid, new LayoutParams(-1, -1));
@@ -131,6 +131,9 @@ final class Stage extends FrameLayout implements Rows.Owner, Rail.Owner, Preview
         host.open();
         if (host.type == Host.DETAILS && host.source() != null) show(M.of(host.source(), M.POSTER));
         postDelayed(slow, 30000);
+        off = host.type == Host.HOME && !Fix.online();
+        postDelayed(net, 1200);
+        if (host.type == Host.HOME) postDelayed(minute, 30000);
         post(() -> a.getWindow().getDecorView().setBackgroundColor(U.BG));
         requestApplyInsets();
         if (keys == null) requestFocus();
@@ -155,10 +158,43 @@ final class Stage extends FrameLayout implements Rows.Owner, Rail.Owner, Preview
         v.animate().alpha(0).setDuration(300).withLayer().withEndAction(() -> removeView(v)).start();
     }
 
+    // ---- without a connection ---------------------------------------------
+
+    /** Says so at once, and opens the page again as soon as the connection is back. */
+    private boolean cut;
+    private boolean lost;
+    /** Home was opened without a connection: the original then shows its built-in list, with channels that are long gone. */
+    private boolean off;
+    private final Runnable net = new Runnable() {
+        @Override public void run() {
+            if (ended) return;
+            boolean empty = rows.list.isEmpty() || host.type == Host.HOME && channels.isEmpty();
+            if (Fix.online()) {
+                if ((cut || off) && a.hasWindowFocus()) { cut = off = false; if (host.type == Host.HOME) a.recreate(); else again(); return; }
+                if (lost) { lost = false; preview.back(); later(); }
+                if (!empty && host.type != Host.HOME) return;
+            } else if (!empty) lost = true;
+            else if (host.type != Host.SEARCH) {
+                cut = true;
+                enter();
+                if (rows.list.isEmpty()) { busy = false; msg.say(host.silent()); }
+            }
+            postDelayed(this, cut ? 2000 : 3000);
+        }
+    };
+    /** The same page once more. */
+    private void again() { a.startActivity(a.getIntent().addFlags(android.content.Intent.FLAG_ACTIVITY_NO_ANIMATION)); a.finish(); a.overridePendingTransition(0, 0); }
+
+    /** Search: results of a text that is gone go too. */
+    void wipe(boolean on) { if (blank == on) return; blank = on; if (on) later(); }
+    private boolean blank;
+    /** The search field has changed its height. */
+    void room() { edges(); }
+
     private final Runnable slow = this::quiet;
     private void quiet() { if (rows.list.isEmpty() && host.type == Host.LIST) { busy = false; msg.say(host.silent()); } }
 
-    void end() { ended = true; preview.end(); removeCallbacks(rebuild); if (live != null) live.end(); }
+    void end() { ended = true; preview.end(); removeCallbacks(rebuild); removeCallbacks(net); removeCallbacks(minute); removeCallbacks(slow); if (live != null) live.end(); }
 
     // ---- places -----------------------------------------------------------
 
@@ -207,6 +243,7 @@ final class Stage extends FrameLayout implements Rows.Owner, Rail.Owner, Preview
     }
 
     private boolean jumping, awake = true;
+    private int picked = -1;
     /** Everything that follows the finger. */
     private void place() {
         if (ended) return;
@@ -226,7 +263,8 @@ final class Stage extends FrameLayout implements Rows.Owner, Rail.Owner, Preview
             int k = rows.list.indexOf(rows.cells.get(n).r);
             if (v.getTop() <= line || at < 0) at = k;
         }
-        if (!grid.canScrollVertically(1) && grid.canScrollVertically(-1)) at = rows.list.size() - 1;
+        // the last sections cannot come up to the line: there the one that was asked for counts
+        if (!grid.canScrollVertically(1) && grid.canScrollVertically(-1)) at = picked >= 0 ? picked : rows.list.size() - 1;
         rail.follow(at);
     }
 
@@ -264,27 +302,30 @@ final class Stage extends FrameLayout implements Rows.Owner, Rail.Owner, Preview
     void later() { removeCallbacks(rebuild); postDelayed(rebuild, 80); }
     private void observe(ObjectAdapter x) { if (x != null && watched.add(x)) x.registerObserver(watch); }
 
+    /** Several rows change at once: one round for all of them. */
+    private final Runnable redo = new Runnable() { @Override public void run() { if (ended) return; rows.cells(); rows.notifyDataSetChanged(); } };
     private void rebuild() {
         if (ended) return;
         try {
             observe(host.rows());
-            List<Rows.R> l = host.build();
+            List<Rows.R> l = blank ? new ArrayList<>() : host.build();
             for (Rows.R r : l) observe(r.src);
             // a page with a single list needs no sliding
             if (host.type == Host.LIST && !(a instanceof com.example.idan.box.ui.VodEpisodesBrowserActivity)) rows.flat = l.size() == 1;
             boolean top = !grid.canScrollVertically(-1);
             rows.update(l);
-            for (Rows.R r : rows.list) r.cards.changed = () -> { rows.cells(); rows.notifyDataSetChanged(); };
+            for (Rows.R r : rows.list) r.cards.changed = () -> { removeCallbacks(redo); post(redo); };
+            if (first && host.type != Host.HOME && !l.isEmpty()) Hooks.log("page after " + Host.tapped() + " ms");
             List<Rail.E> e = new ArrayList<>();
             for (Rows.R r : rows.list) e.add(new Rail.E(r.title.isEmpty() ? "·" : r.title, r.icon));
             rail.set(e);
-            boolean chips = host.type == Host.HOME ? !e.isEmpty() : host.type == Host.LIST && e.size() > 1 && rows.only == null;
+            boolean chips = host.type == Host.HOME ? !e.isEmpty() && rows.only == null : host.type == Host.LIST && e.size() > 1 && rows.only == null;
             if (chips != (rail.getVisibility() == VISIBLE)) { rail.setVisibility(chips ? VISIBLE : GONE); edges(); }
             if (host.type == Host.HOME) pages();
             if (!rows.list.isEmpty()) {
                 if (busy) busy = false;
                 msg.say(null);
-                if (first) { first = false; if (host.type == Host.HOME) postDelayed(this::enter, 350); }
+                if (first) { first = false; if (host.type == Host.HOME) { Hooks.log("home after " + Hooks.age() + " ms"); post(this::enter); postDelayed(() -> { if (!ended) Pages.ahead(); }, 2500); if (keep > 0) postDelayed(() -> { if (keep < rows.cells.size()) lm.scrollToPositionWithOffset(keep, headLow()); keep = 0; }, 250); } }
                 if (top) grid.scrollToPosition(0);
             } else if (busy) msg.wait(true);
             if (watching()) live.refresh();
@@ -387,7 +428,7 @@ final class Stage extends FrameLayout implements Rows.Owner, Rail.Owner, Preview
     private void menus(boolean on) {
         for (View v : new View[]{grid, rail, head}) {
             v.animate().cancel();
-            if (on) v.setVisibility(v == rail && rows.list.isEmpty() ? GONE : VISIBLE);
+            if (on) v.setVisibility(v == rail && (rows.list.isEmpty() || rows.only != null) ? GONE : VISIBLE);
             v.animate().alpha(on ? 1 : 0).translationY(on ? 0 : v == grid ? U.px(60) : v == rail ? U.px(60) : 0).setDuration(on ? 260 : 200).setInterpolator(U.EASE)
                     .withEndAction(() -> { if (!on && watching()) v.setVisibility(INVISIBLE); }).start();
         }
@@ -395,10 +436,14 @@ final class Stage extends FrameLayout implements Rows.Owner, Rail.Owner, Preview
     }
 
     @Override public void zap(Video v) {
+        zap(v, null);
+    }
+    private void zap(Video v, Preview.Place p) {
         revealed = null;
         still.reveal(false);
-        still.bitmap(Preview.frame(M.key(v)));
-        preview.play(v);
+        // the picture of the card is upright; lying it would sit small in the corner
+        still.bitmap(lying() ? null : Preview.frame(M.key(v)));
+        preview.play(v, p);
         remember(v);
     }
 
@@ -426,18 +471,24 @@ final class Stage extends FrameLayout implements Rows.Owner, Rail.Owner, Preview
 
     // ---- life of the page -------------------------------------------------
 
+    private final Runnable minute = new Runnable() { @Override public void run() { if (ended) return; if (getWindowVisibility() == VISIBLE && host.next()) { heroKey = ""; later(); } postDelayed(this, 30000); } };
     private boolean asleep;
+    /** Place on Home while it is made anew. */
+    private static int keep;
+    private Preview.Place left;
     @Override protected void onWindowVisibilityChanged(int v) {
         super.onWindowVisibilityChanged(v);
         if (live == null) return;
-        if (v != VISIBLE) { asleep = watching(); preview.halt(); revealed = null; still.reveal(false); }
-        else if (asleep && watching()) { asleep = false; zap(live.current()); }
+        if (v != VISIBLE) { if (!asleep) { asleep = watching(); left = asleep ? preview.place() : null; } preview.halt(); revealed = null; still.reveal(false); }
+        else if (asleep) { asleep = false; if (watching()) zap(live.current(), left); left = null; }
     }
     @Override public void onWindowFocusChanged(boolean on) {
         super.onWindowFocusChanged(on);
         if (on && !hasFocus() && keys == null) requestFocus();
         if (on) requestApplyInsets();
-        if (on && Hooks.fresh && host.type == Host.LIST) { Hooks.fresh = false; a.startActivity(a.getIntent().addFlags(android.content.Intent.FLAG_ACTIVITY_NO_ANIMATION)); a.finish(); a.overridePendingTransition(0, 0); return; }
+        if (on && Hooks.fresh && host.type == Host.LIST) { Hooks.fresh = false; again(); return; }
+        // favourites, watched marks and the settings may have changed on another page
+        if (on && !watching()) { if (host.type == Host.HOME && host.changed()) { keep = lm.findFirstVisibleItemPosition(); a.recreate(); return; } if (rows.list.size() > 0) later(); }
         if (watching()) { if (on) Hooks.bars(a, !lying()); return; }
         if (host.type != Host.HOME) return;
         if (on) { preview.start(); if (now != null && now.live && awake) preview.focus((Video) now.item); } else preview.pause();
@@ -485,6 +536,8 @@ final class Stage extends FrameLayout implements Rows.Owner, Rail.Owner, Preview
 
     @Override public void railPick(int i) {
         if (i < 0 || i >= rows.list.size()) return;
+        if (rows.only != null) { place = null; all(null); }
+        picked = i;
         int to = rows.find(rows.list.get(i)), at = lm.findFirstVisibleItemPosition();
         if (to < 0) return;
         final int off = headLow() + (host.type == Host.HOME ? 0 : U.px(52));
@@ -502,13 +555,15 @@ final class Stage extends FrameLayout implements Rows.Owner, Rail.Owner, Preview
 
     @Override public void click(Card c, Rows.R r) {
         if (c.m == null || r == null) return;
-        Bitmap b = c.m.live ? Preview.frame(c.m.channel) : still.now();
+        // a station has no picture; the one of a channel that happens to be on top says nothing
+        Bitmap b = c.m.kind == M.RADIO ? null : c.m.live ? Preview.frame(c.m.channel) : still.now();
+        if (host.type == Host.LIST && c.m.kind == M.WIDE) c.m.show = host.title();
         if (keys != null) keys.fold();
         Cover.remember(b, c.m.kind == M.BTN && host.source() != null ? M.of(host.source(), M.POSTER) : c.m);
         host.click(this, c, r);
         if (!watching()) preview.resumeSoon(this);
     }
-    @Override public void longClick(Card c, Rows.R r) { if (r != null && c.m != null) host.longClick(this, c, r); }
+    @Override public void longClick(Card c, Rows.R r) { if (c.m != null) Cover.remember(c.m.live ? Preview.frame(c.m.channel) : still.now(), c.m); if (r != null && c.m != null) host.longClick(this, c, r); }
     @Override public void seen(Rows.R r, int pos) { grid.post(() -> { if (pos < r.cards.items.size()) host.near(r, pos); }); }
 
     void busy(boolean on) {
@@ -539,7 +594,9 @@ final class Stage extends FrameLayout implements Rows.Owner, Rail.Owner, Preview
             if (host.type == Host.SEARCH) setVisibility(GONE);
         }
         void title(String t) { title = t; f = -1; place(); requestLayout(); invalidate(); }
+        private final Paint dim = new Paint();
         void on(float x) { if (x == f) return; f = x; int al = (int) (255 * x); setBackgroundColor(Color.argb(al, 0x0e, 0x10, 0x11)); invalidate(); }
+        @Override protected void onSizeChanged(int w, int h, int x, int y) { dim.setShader(new LinearGradient(0, 0, 0, h, 0x99000000, 0, Shader.TileMode.CLAMP)); }
         private boolean arrow() { return host.type != Host.HOME || rows.only != null; }
         @Override protected void onLayout(boolean ch, int l, int t, int r, int b) {
             int z = U.px(48), y = safe.top + U.px(4), w = getWidth(), in = U.px(4);
@@ -549,6 +606,8 @@ final class Stage extends FrameLayout implements Rows.Owner, Rail.Owner, Preview
         }
         @Override protected void onDraw(Canvas c) {
             float w = getWidth(), y = safe.top + U.px(28);
+            // readable over a bright picture too
+            if (f < 1 && hero != null) c.drawRect(0, 0, w, getHeight(), dim);
             if (!arrow()) {
                 float z = U.px(26), x = U.rtl ? w - U.px(16) - z : U.px(16);
                 if (mark != null) { RectF r = new RectF(x, y - z / 2, x + z, y + z / 2); c.drawBitmap(mark, null, r, new Paint(Paint.FILTER_BITMAP_FLAG | Paint.ANTI_ALIAS_FLAG)); }

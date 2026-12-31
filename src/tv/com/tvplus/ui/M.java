@@ -19,6 +19,8 @@ final class M {
     String[] meta = {};
     float progress = -1;
     boolean fav, watched, live;
+    /** The programme an episode belongs to. */
+    String show = "";
 
     static M of(Object o, int kind) {
         M m = new M();
@@ -77,12 +79,16 @@ final class M {
         logo = radio ? U.radioLogo(v.tag) : "videoEx".equals(v.module) ? null : U.channelLogo(v.id);
         number = live && !"videoEx".equals(v.module) ? String.valueOf(v.id) : null;
         fav = Utils.isInFAV(v);
+        if (!live && !radio && v.watchItem != null && !v.watchItem.isEmpty() && v.watchItem.get(0) instanceof WatchItem) {
+            String s = ((WatchItem) v.watchItem.get(0)).TMDB_ID;
+            if (s != null && !s.matches("[\\d\\s]*")) show = clean(s);
+        }
         // with a guide the app puts "programme / from -- to" into the title and the next one into the description
         String[] now = guide(v.title), next = guide(v.description);
         if (now != null) {
             title = now[0];
             desc = clean(v.studio).replaceAll("^מידע חסר.*", "");
-            sub = now[1] + " - " + now[2];
+            sub = U.span(now[1], now[2]);
             progress = part(now[1], now[2]);
             meta = next == null ? new String[]{sub} : new String[]{sub, U.t("Next: ", "הבא: ") + next[0]};
         } else {
@@ -123,7 +129,8 @@ final class M {
         if (l != null) for (Video v : l) if (v.title != null && !v.title.contains("\n")) NAMES.put(key(v), v.title.trim());
     }
     static String channelName(Video v) {
-        String k = key(v), n = NAMES.get(k);
+        // a film carries the number of its library, and is not that library
+        String n = isLive(v) || "radio".equals(v.module) || "music".equals(v.module) ? NAMES.get(key(v)) : null;
         if (n != null) return n;
         String x = clean(v.title);
         int i = x.indexOf('\n');
@@ -133,6 +140,14 @@ final class M {
     private void vod(VodGridItem v) {
         title = name = clean(v.title);
         desc = clean(v.studio);
+        // some archives give no names
+        if (title.isEmpty()) {
+            String u = v.videoUrl == null || v.videoUrl.startsWith("{") ? "" : v.videoUrl.replaceAll("[?#].*", "").replaceAll("/+$", "");
+            title = !desc.isEmpty() ? desc : !clean(v.description).isEmpty() ? clean(v.description) : android.net.Uri.decode(u.substring(u.lastIndexOf('/') + 1)).replaceAll("\\.\\w{2,4}$", "").replaceAll("[-_]+", " ");
+            int nl = title.indexOf('\n');
+            if (nl > 0) title = title.substring(0, nl);
+            name = title;
+        }
         if (desc.equals(title)) desc = "";
         image = v.cardImageUrl;
         key = "v" + v.id + "|" + v.level + "|" + title + "|" + (v.videoUrl == null ? 0 : v.videoUrl.hashCode());
@@ -170,7 +185,8 @@ final class M {
         } catch (Throwable ignored) { }
         if (x.isEmpty() && v.year != null && v.year.length() == 4) x.add(v.year);
         meta = x.toArray(new String[0]);
-        if (kind == SOURCE || kind == ALL || v.level <= 0) {
+        // a film copied by the original has lost its level; its address is a description, a library's is not
+        if (kind == SOURCE || kind == ALL || v.level <= 0 && !(v.videoUrl != null && v.videoUrl.startsWith("{"))) {
             boolean vod = v.module != null && (v.id == 5 || (v.id >= 9 && v.id <= 27)) && !"music".equals(v.module) && v.category != null && v.category.equals(string(R.string.CHANNELS_VOD_CATEGORY));
             if (vod) logo = U.channelLogo(v.id);
             else if ("music".equals(v.module)) logo = U.radioLogo(v.tag);

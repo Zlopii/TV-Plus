@@ -16,11 +16,11 @@ fail(){ grep -E -A3 'error|rror:|^W:|Exception|Traceback' "$1" | head -30; tail 
 # 1. decode the original once per kind, make the classes readable for javac
 [ "$B/app.jar" -nt "$APK" ] || java -Xmx4g -cp "$DEX2JAR_LIB/*" com.googlecode.dex2jar.tools.Dex2jarCmd -f -n -o "$B/app.jar" "$APK" > "$B/dex2jar.log" 2>&1 || fail "$B/dex2jar.log"
 if [ -z "$ONLY_CODE" ]; then   # ONLY_CODE=1 repeats steps 3 and 4 after a change in src
-rm -rf "$A"; java -jar "$APKTOOL_JAR" d -f -o "$A" "$APK" > "$W/decode.log" 2>&1 || fail "$W/decode.log"
+rm -rf "$A" "$W/base.apk"; java -jar "$APKTOOL_JAR" d -f -o "$A" "$APK" > "$W/decode.log" 2>&1 || fail "$W/decode.log"
 
 # 2. change it
 STEPS="patch restyle rename"; [ $UI = phone ] && STEPS="$STEPS phone"
-for s in $STEPS brand; do python scripts/$s.py "$A" > "$W/$s.log" 2>&1 || fail "$W/$s.log"; done
+for s in $STEPS fixes brand; do python scripts/$s.py "$A" > "$W/$s.log" 2>&1 || fail "$W/$s.log"; done
 python scripts/slim.py "$A" $ABIS > "$W/slim.log" 2>&1 || fail "$W/slim.log"
 mkdir -p "$A/assets"; cp -r assets/tvplus "$A/assets/"
 # where the update button looks (docs/UPDATES.md)
@@ -28,14 +28,14 @@ printf '{"api":"%s","repo":"%s","token":"%s","file":"TV-Plus-%s.apk","base":"%s"
 fi
 
 # 3. compile the screens; the phone replaces the TV files of the same name
-cp -r src/tv "$W/src"; [ $UI = phone ] && { rm -f "$W"/src/com/tvplus/ui/{Back,Hero}.java; cp -r src/phone/. "$W/src/"; }
+cp -r src/tv "$W/src"; [ $UI = phone ] && { rm -f "$W"/src/com/tvplus/ui/{Back,Hero,Open}.java; cp -r src/phone/. "$W/src/"; }
 python scripts/genr.py "$A/res/values/public.xml" "$W/r"
 javac -nowarn -encoding UTF-8 -source 8 -target 8 -bootclasspath "$AJ$SEP$BT/core-lambda-stubs.jar" -cp "$B/app.jar" -d "$W/cls" "$W/r/R.java" $(find "$W/src" -name '*.java') > "$W/javac.log" 2>&1 || fail "$W/javac.log"
 rm -rf "$W/cls/com/tvplus/gen"; (cd "$W/cls" && jar cf ../new.jar .)
 java -cp "$R8_JAR" com.android.tools.r8.D8 --release --min-api 21 --lib "$AJ" --classpath "$B/app.jar" --output "$W/dex" "$W/new.jar" > "$W/d8.log" 2>&1 || fail "$W/d8.log"
 
 # 4. pack and sign
-[ -n "$ONLY_CODE" ] || java -jar "$APKTOOL_JAR" b "$A" -o "$W/base.apk" > "$W/pack.log" 2>&1 || fail "$W/pack.log"
+[ -f "$W/base.apk" ] || java -jar "$APKTOOL_JAR" b "$A" -o "$W/base.apk" > "$W/pack.log" 2>&1 || fail "$W/pack.log"
 mv "$W/dex/classes.dex" "$W/dex/classes4.dex"; (cd "$W/dex" && jar uf ../base.apk classes4.dex)
 "$BT/zipalign$X" -f -p 4 "$W/base.apk" "$W/aligned.apk"
 OUT=$B/TV-Plus-$KIND.apk

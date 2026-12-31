@@ -41,6 +41,8 @@ final class Live extends FrameLayout implements Over.Src {
     private String error;
     private float shape = 16 / 9f;
     boolean on;
+    /** The channel being watched, if any. */
+    static Live now;
     private final RectF box = new RectF();
     private final Rect safe = new Rect();
 
@@ -106,7 +108,7 @@ final class Live extends FrameLayout implements Over.Src {
     void place(Rect s, RectF b) { safe.set(s); box.set(b); over.safe.set(s); if (!lying()) over.safe.set(0, 0, 0, 0); sheet.bottom = s.bottom; sheet.edge = Math.max(s.left, s.right); requestLayout(); over.requestLayout(); }
     private boolean pip() { return android.os.Build.VERSION.SDK_INT >= 24 && a.isInPictureInPictureMode(); }
     void small(boolean s) { if (small == s && (over.getVisibility() != VISIBLE) == s) return; small = s; over.setVisibility(s ? INVISIBLE : VISIBLE); if (s) sheet.close(); requestLayout(); }
-    void shape(float x) { shape = x; Hooks.auto(a, true, x); }
+    void shape(float x) { shape = x; Hooks.auto(a, pre.playing(), x); }
 
     @Override protected void onMeasure(int x, int y) {
         int w = MeasureSpec.getSize(x), h = MeasureSpec.getSize(y);
@@ -133,6 +135,8 @@ final class Live extends FrameLayout implements Over.Src {
 
     void open(List<Video> channels, Video v) {
         on = true;
+        now = this;
+        over.deaf = android.os.SystemClock.uptimeMillis() + 450;
         all = channels;
         at = 0;
         for (int i = 0; i < all.size(); i++) if (M.key(all.get(i)).equals(M.key(v))) at = i;
@@ -154,6 +158,8 @@ final class Live extends FrameLayout implements Over.Src {
     }
     void close() {
         on = false;
+        now = null;
+        over.plain();
         forced = 0;
         turn.disable();
         removeCallbacks(beat);
@@ -164,7 +170,7 @@ final class Live extends FrameLayout implements Over.Src {
         over.animate().alpha(0).setDuration(140).start();
         under.animate().alpha(0).translationY(U.px(60)).setDuration(200).withEndAction(() -> { if (!on) { setVisibility(GONE); over.show(false); } }).start();
     }
-    void end() { turn.disable(); removeCallbacks(beat); }
+    void end() { if (now == this) now = null; turn.disable(); removeCallbacks(beat); }
     /** True when it used the key itself. */
     boolean back() {
         if (sheet.open) { sheet.close(); return true; }
@@ -173,6 +179,9 @@ final class Live extends FrameLayout implements Over.Src {
     }
     Video current() { return all.get(at); }
 
+    /** The tick in the guide follows a jump at once. */
+    private void ticks() { postDelayed(() -> { if (on && tab == 1 && guide.getScrollState() == 0) guide.set(guide(), false); }, 700); }
+    private boolean plays;
     private final Runnable beat = new Runnable() {
         private int n;
         @Override public void run() {
@@ -181,12 +190,14 @@ final class Live extends FrameLayout implements Over.Src {
             if (over.shown) { over.requestLayout(); over.invalidate(); }
             if (++n % 40 == 0) { info.set(); if (tab == 1 && guide.getScrollState() == 0) guide.set(guide(), false); }
             info.tick();
+            boolean p = pre.playing();
+            if (p != plays) { plays = p; over.refresh(); Hooks.auto(a, p, shape); }
             postDelayed(this, 500);
         }
     };
 
     void waiting(boolean w) { wait = w; error = null; over.refresh(); over.stay(); }
-    void failed() { wait = false; error = U.t("This channel is not answering right now", "הערוץ לא מגיב כרגע"); over.show(true); }
+    void failed() { wait = false; error = Fix.online() ? U.t("This channel is not answering right now", "הערוץ לא מגיב כרגע") : Fix.offline(); over.show(true); over.refresh(); }
     void refresh() { if (!on) return; info.set(); for (int i = 0; i < list.getChildCount(); i++) { int n = list.getChildAdapterPosition(list.getChildAt(i)); if (n >= 0 && n < all.size()) ((Card) list.getChildAt(i)).bind(M.of(all.get(n), M.LIVE)); } }
     void frame(String key) { for (int i = 0; i < list.getChildCount(); i++) { Card c = (Card) list.getChildAt(i); if (c.m != null && key.equals(c.m.channel)) c.frame(); } }
 
@@ -199,6 +210,8 @@ final class Live extends FrameLayout implements Over.Src {
         list.getAdapter().notifyItemChanged(i);
         info.set();
         if (tab == 1) guide.set(guide(), true);
+        LinearLayoutManager lm = (LinearLayoutManager) list.getLayoutManager();
+        if (i < lm.findFirstCompletelyVisibleItemPosition() || i > lm.findLastCompletelyVisibleItemPosition()) { if (Math.abs(i - old) > 6) lm.scrollToPositionWithOffset(Math.max(0, i - 1), 0); else list.smoothScrollToPosition(i); }
         owner.zap(all.get(i));
         over.show(true);
         over.refresh();
@@ -206,7 +219,8 @@ final class Live extends FrameLayout implements Over.Src {
     boolean key(KeyEvent e) {
         int k = e.getKeyCode();
         boolean up = e.getAction() == KeyEvent.ACTION_UP;
-        if (k == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE || k == KeyEvent.KEYCODE_HEADSETHOOK || k == KeyEvent.KEYCODE_SPACE) { if (up) toggle(); return true; }
+        if (k == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE || k == KeyEvent.KEYCODE_HEADSETHOOK || k == KeyEvent.KEYCODE_SPACE) { if (up) { toggle(); over.show(true); } return true; }
+        if (k == KeyEvent.KEYCODE_MEDIA_PLAY || k == KeyEvent.KEYCODE_MEDIA_PAUSE) { if (up && pre.playing() != (k == KeyEvent.KEYCODE_MEDIA_PLAY)) { toggle(); over.show(true); } return true; }
         if (k == KeyEvent.KEYCODE_MEDIA_NEXT) { if (up) skip(1); return true; }
         if (k == KeyEvent.KEYCODE_MEDIA_PREVIOUS) { if (up) skip(-1); return true; }
         return false;
@@ -230,12 +244,12 @@ final class Live extends FrameLayout implements Over.Src {
     @Override public boolean waiting() { return wait && error == null; }
     @Override public String error() { return error; }
     @Override public long[] span() { return pre.span(); }
-    @Override public void seek(long to) { pre.seek(to); info.tick(); }
+    @Override public void seek(long to) { pre.seek(to); info.tick(); ticks(); }
     @Override public String stamp(long t) { return hm(t); }
     @Override public String[] ends() { long[] s = pre.span(); return new String[]{s == null ? "" : hm(s[0]), U.t("Live", "שידור חי")}; }
     @Override public int live() { long[] s = pre.span(); return error != null ? 0 : s != null && s[1] - s[2] > LATE ? 2 : pre.playing() ? 1 : 0; }
-    @Override public void golive() { pre.live(); }
-    @Override public void toggle() { if (error != null) { error = null; wait = true; owner.zap(current()); } else pre.toggle(); over.refresh(); }
+    @Override public void golive() { pre.live(); ticks(); }
+    @Override public void toggle() { if (error != null) { error = null; wait = true; owner.zap(current()); } else pre.toggle(); over.refresh(); Hooks.auto(a, pre.playing(), shape); }
     @Override public void leave() { if (!back()) owner.back(); }
     @Override public boolean many() { return all.size() > 1; }
     @Override public void skip(int d) { if (all.size() > 1) go((at + d + all.size()) % all.size()); }
@@ -281,7 +295,7 @@ final class Live extends FrameLayout implements Over.Src {
         if (s == null || s[1] - s[2] < LATE) return null;
         for (EpgItemDto i : epg()) {
             long i0 = Math.min(i.start, i.end) * 1000, i1 = Math.max(i.start, i.end) * 1000;
-            if (s[2] >= i0 && s[2] < i1) return new String[]{M.clean(i.name), hm(i0) + " - " + hm(i1)};
+            if (s[2] >= i0 && s[2] < i1) return new String[]{M.clean(i.name), U.span(hm(i0), hm(i1))};
         }
         return null;
     }
@@ -324,10 +338,11 @@ final class Live extends FrameLayout implements Over.Src {
             boolean can = s != null && a < now && b > s[0] / 1000 + 60, cut = can && a < s[0] / 1000;
             final long to = a * 1000;
             String day = d.format(new Date(a * 1000));
-            l.add(new Sheet.Item(M.clean(x.name), (day.equals(today) ? "" : day + "  ") + hm(a * 1000) + " - " + hm(b * 1000) + (cut ? U.t("  ·  from ", "  ·  זמין מ-") + hm(s[0]) : ""), a <= here && here < b,
+            l.add(new Sheet.Item(M.clean(x.name), (day.equals(today) ? "" : day + "  ") + U.span(hm(a * 1000), hm(b * 1000)) + (cut ? U.t("  ·  from ", "  ·  זמין מ-") + hm(s[0]) : ""), a <= here && here < b,
                     can ? () -> { pre.seek(to); if (!pre.playing()) pre.toggle(); over.show(true); info.tick(); } : null, can, b <= now && !can));
             if (l.size() > 80) break;
         }
+        if (l.isEmpty() && !lying()) l.add(new Sheet.Item(U.t("There is no guide for this channel", "אין לוח שידורים לערוץ הזה"), "", false, null));
         return l;
     }
 
@@ -375,6 +390,9 @@ final class Live extends FrameLayout implements Over.Src {
         private M m;
         private StaticLayout name, more;
         private String key = "", line = "";
+        private int made;
+        /** Name above the programme only when there is something to tell apart. */
+        private boolean head() { return U.logo(m.logo) != null || !m.name.equals(title()); }
         Info() { super(a); }
         void tick() { String x = title() + sub(); if (!x.equals(key)) set(); }
         void set() {
@@ -388,7 +406,8 @@ final class Live extends FrameLayout implements Over.Src {
         }
         @Override protected void onMeasure(int x, int y) {
             int w = MeasureSpec.getSize(x);
-            if (m != null && name == null) {
+            if (m != null && (name == null || made != w)) {
+                made = w;
                 String[] p = programme();
                 name = Txt.layout(title(), t, w - U.px(32), 2, false);
                 StringBuilder b = new StringBuilder();
@@ -396,13 +415,14 @@ final class Live extends FrameLayout implements Over.Src {
                 line = b.toString();
                 more = p == null && m.desc.length() > 0 ? Txt.layout(m.desc.replaceAll("\\s*\\n\\s*", " "), d, w - U.px(32), 2, false) : null;
             }
-            setMeasuredDimension(w, U.px(14 + 26 + 10 + 24 + 12) + (name == null ? 0 : name.getHeight()) + (more == null ? 0 : more.getHeight() + U.px(6)));
+            setMeasuredDimension(w, U.px(14 + 26 + 10 + 24 + 12 - (m == null || head() ? 0 : 32)) + (name == null ? 0 : name.getHeight()) + (more == null ? 0 : more.getHeight() + U.px(6)));
         }
         @Override protected void onDraw(Canvas c) {
             if (m == null || name == null) return;
             float w = getWidth(), in = U.px(16), y = U.px(14);
             Bitmap lg = U.logo(m.logo);
-            if (lg != null) {
+            if (!head()) y -= U.px(32);
+            else if (lg != null) {
                 float hh = U.px(24), ww = Math.min(U.px(90), lg.getWidth() * hh / lg.getHeight());
                 hh = ww * lg.getHeight() / lg.getWidth();
                 r.set(U.rtl ? w - in - ww : in, y + (U.px(24) - hh) / 2, U.rtl ? w - in : in + ww, y + (U.px(24) + hh) / 2);

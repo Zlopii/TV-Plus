@@ -40,6 +40,7 @@ final class Stage extends FrameLayout implements Rows.Owner, Rail.Owner, Preview
 
     Stage(FragmentActivity a, Host h) {
         super(a);
+        U.way(this);
         this.a = a;
         host = h;
         setClipChildren(false);
@@ -53,6 +54,8 @@ final class Stage extends FrameLayout implements Rows.Owner, Rail.Owner, Preview
         video.setFocusable(false);
         if (h.type == Host.HOME) {
             addView(shots, new LayoutParams(U.px(480), U.px(270)));
+            // a picture that is not 16:9 leaves the edges free, and there it could be seen at work
+            shots.setTranslationX(1 - U.px(480));
             addView(video, new LayoutParams(-1, -1, Gravity.CENTER));
         }
         back = new Back(a);
@@ -68,6 +71,7 @@ final class Stage extends FrameLayout implements Rows.Owner, Rail.Owner, Preview
             @Override public void onScrolled(int x, int y) { super.onScrolled(x, y); fade(); }
             @Override public boolean hasOverlappingRendering() { return false; }
         };
+        if (android.os.Build.VERSION.SDK_INT >= 26) grid.setDefaultFocusHighlightEnabled(false);
         grid.setClipChildren(false);
         grid.setClipToPadding(false);
         grid.setItemAnimator(null);
@@ -107,6 +111,9 @@ final class Stage extends FrameLayout implements Rows.Owner, Rail.Owner, Preview
         else if (rows.list.isEmpty()) blank(U.t("Loading…", "טוען…"));
         if (host.type == Host.SEARCH) keys.requestFocus();
         postDelayed(slow, 30000);
+        off = host.type == Host.HOME && !Fix.online();
+        postDelayed(net, 1200);
+        if (host.type == Host.HOME) postDelayed(minute, 30000);
         if (host.type == Host.HOME) veil(); else post(() -> a.getWindow().getDecorView().setBackground(null));
     }
 
@@ -145,6 +152,31 @@ final class Stage extends FrameLayout implements Rows.Owner, Rail.Owner, Preview
         if (rows.list.isEmpty() && host.type == Host.LIST) { top.busy = false; top.invalidate(); blank(host.silent()); }
     };
 
+    /** Without a connection: says so at once, and opens the page again as soon as it is back. */
+    private boolean cut;
+    private boolean lost;
+    /** Home was opened without a connection: the original then shows its built-in list, with channels that are long gone. */
+    private boolean off;
+    private final Runnable net = new Runnable() {
+        @Override public void run() {
+            if (ended) return;
+            boolean empty = rows.list.isEmpty();
+            if (host.type == Host.HOME && !empty) { empty = true; for (Rows.R r : rows.list) if (r.kind == M.LIVE) empty = false; }
+            if (Fix.online()) {
+                if ((cut || off) && a.hasWindowFocus()) { cut = off = false; if (host.type == Host.HOME) a.recreate(); else again(); return; }
+                if (lost) { lost = false; preview.back(); later(); }
+                if (!empty && host.type != Host.HOME) return;
+            } else if (!empty) lost = true;
+            else if (host.type != Host.SEARCH) {
+                if (!cut && rows.list.isEmpty()) { top.busy = false; top.invalidate(); blank(host.silent()); if (host.type == Host.HOME) enter(); }
+                cut = true;
+            }
+            postDelayed(this, cut ? 2000 : 3000);
+        }
+    };
+    private void again() { a.startActivity(a.getIntent().addFlags(android.content.Intent.FLAG_ACTIVITY_NO_ANIMATION)); a.finish(); a.overridePendingTransition(0, 0); }
+    private final Runnable minute = new Runnable() { @Override public void run() { if (ended) return; if (getWindowVisibility() == VISIBLE && host.next()) later(); postDelayed(this, 30000); } };
+
     private void blank(String s) {
         M m = new M();
         m.key = "blank" + s;
@@ -155,7 +187,7 @@ final class Stage extends FrameLayout implements Rows.Owner, Rail.Owner, Preview
     }
     private void VodPic(M m) { if (host.source() != null) m.logo = M.of(host.source(), M.SOURCE).logo; }
 
-    void end() { ended = true; preview.end(); removeCallbacks(rebuild); }
+    void end() { ended = true; preview.end(); removeCallbacks(rebuild); removeCallbacks(net); removeCallbacks(minute); removeCallbacks(slow); }
 
     // ---- data -------------------------------------------------------------
 
@@ -171,6 +203,8 @@ final class Stage extends FrameLayout implements Rows.Owner, Rail.Owner, Preview
 
     private void observe(ObjectAdapter x) { if (x != null && watched.add(x)) x.registerObserver(watch); }
 
+    /** Rows come in one by one; until a key is pressed the page stands at its top. */
+    private boolean pressed;
     private void rebuild() {
         if (ended) return;
         try {
@@ -192,8 +226,9 @@ final class Stage extends FrameLayout implements Rows.Owner, Rail.Owner, Preview
             }
             rail.set(e);
             preview.channels(ch);
-            if (!rows.list.isEmpty() && first && host.type != Host.SEARCH) { first = false; top.busy = false; post(() -> { if (!rail.open) grid.requestFocus(); }); if (host.type == Host.HOME) post(enter); }
+            if (!rows.list.isEmpty() && first && host.type != Host.SEARCH) { first = false; Hooks.log(host.type == Host.HOME ? "home after " + Hooks.age() + " ms" : "page after " + Host.tapped() + " ms"); top.busy = false; post(() -> { if (!rail.open) grid.requestFocus(); }); if (host.type == Host.HOME) { post(enter); postDelayed(() -> { if (!ended) Pages.ahead(); }, 6000); } }
             else if (in && !rail.open && !watching()) post(() -> { if (!hasFocus()) grid.requestFocus(); });
+            if (host.type == Host.LIST && !pressed) post(() -> { if (!pressed && grid.getSelectedPosition() > 0) grid.setSelectedPosition(0); });
             if (watching()) live.refresh();
             else if (now != null && !rail.open) post(() -> { View v = findFocus(); if (v instanceof Card && ((Card) v).m != null) show(((Card) v).m, line(v)); });
             if (keys != null) keys.results(rows.list);
@@ -334,6 +369,7 @@ final class Stage extends FrameLayout implements Rows.Owner, Rail.Owner, Preview
         back.clear(!on);
     }
 
+    @Override public void find() { host.search(); }
     @Override public void zap(Video v) {
         revealed = null;
         back.bitmap(Preview.frame(M.key(v)));
@@ -367,15 +403,18 @@ final class Stage extends FrameLayout implements Rows.Owner, Rail.Owner, Preview
     @Override protected void onWindowVisibilityChanged(int v) {
         super.onWindowVisibilityChanged(v);
         if (live == null) return;
-        if (v != VISIBLE) { asleep = watching(); preview.halt(); revealed = null; back.reveal(false); }
-        else if (asleep && watching()) { asleep = false; zap(live.current()); }
+        if (v != VISIBLE) { if (!asleep) { asleep = watching(); left = asleep ? preview.place() : null; } preview.halt(); revealed = null; back.reveal(false); }
+        else if (asleep) { asleep = false; if (watching()) { back.bitmap(Preview.frame(M.key(live.current()))); preview.play(live.current(), left); } left = null; }
     }
     private boolean asleep;
+    private Preview.Place left;
 
     @Override public void onWindowFocusChanged(boolean on) {
         super.onWindowFocusChanged(on);
         // screen transitions of the app take the focus away; bring it back where it was
         if (on) { focusBack(); postDelayed(this::focusBack, 500); }
+        if (on && Hooks.fresh && host.type == Host.LIST) { Hooks.fresh = false; again(); return; }
+        if (on && !watching()) { if (host.type == Host.HOME && host.changed()) { a.recreate(); return; } if (rows.list.size() > 0) later(); }
         if (host.type != Host.HOME) return;
         if (watching()) return;
         if (on) { preview.start(); if (now != null) picture(now); } else preview.pause();
@@ -405,12 +444,14 @@ final class Stage extends FrameLayout implements Rows.Owner, Rail.Owner, Preview
         preview.touched();
         int k = e.getKeyCode();
         boolean down = e.getAction() == KeyEvent.ACTION_DOWN;
+        pressed |= down;
         View v = findFocus();
         if (k == KeyEvent.KEYCODE_BACK) {
             if (e.getAction() == KeyEvent.ACTION_UP && !e.isCanceled()) goBack();
             return true;
         }
         if (keys != null && keys.hasFocus()) {
+            if (k == KeyEvent.KEYCODE_DPAD_DOWN && keys.last() && rows.list.isEmpty()) return true;
             if (super.dispatchKeyEvent(e)) return true;
             return false;
         }
@@ -477,9 +518,9 @@ final class Stage extends FrameLayout implements Rows.Owner, Rail.Owner, Preview
     @Override public void railBack() { goBack(); }
 
     @Override public void click(Card c, Rows.R r) {
-        if (c.m != null) Cover.remember(back.now(), c.m);
+        if (c.m != null) { if (host.type == Host.LIST && c.m.kind == M.WIDE) c.m.show = host.title(); Cover.remember(c.m.kind == M.RADIO ? null : back.now(), c.m); }
         if (r != null && c.m != null) host.click(this, c, r); if (!watching()) preview.resumeSoon(this); }
-    @Override public void longClick(Card c, Rows.R r) { if (r != null && c.m != null) host.longClick(this, c, r); }
+    @Override public void longClick(Card c, Rows.R r) { if (c.m != null) Cover.remember(back.now(), c.m); if (r != null && c.m != null) host.longClick(this, c, r); }
 
     /** Rows above the chosen one fade out under the title area. */
     private void fade() {
