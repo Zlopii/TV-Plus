@@ -17,10 +17,10 @@ jobs:
     timeout-minutes: 45
     env: {GH_TOKEN: '${{ github.token }}'}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
         with: {distribution: temurin, java-version: '21'}
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with: {python-version: '3.12'}
       - run: pip install pillow
       - name: Tools
@@ -52,7 +52,11 @@ jobs:
           UPDATE_TOKEN: ${{ secrets.UPDATE_TOKEN }}
         run: |
           mkdir -p keystore && echo "$KEYSTORE_B64" | base64 -d > keystore/tvplus.jks && printf %s "$KEYSTORE_PASS" > keystore/password.txt
-          for k in tv phone phone32; do ./build.sh $k; done
+          ./build.sh tv
+          ./build.sh phone & a=$!; ./build.sh phone32 & b=$!; wait $a; wait $b
+      - name: Let the emulator use the hardware
+        if: steps.build.outcome == 'success'
+        run: echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules && sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
       - name: Start both apps on an emulator
         if: steps.build.outcome == 'success'
         uses: reactivecircus/android-emulator-runner@v2
