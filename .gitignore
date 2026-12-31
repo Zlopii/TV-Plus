@@ -1,0 +1,13 @@
+.tools/
+keystore/
+build/
+vendor/*
+!vendor/README.md
+local.env
+*.jks
+*.keystore
+password.txt
+*.apk
+__pycache__/
+node_modules/
+

@@ -1,0 +1,499 @@
+package com.tvplus.ui;
+
+import android.animation.ValueAnimator;
+import android.content.Context;
+import android.graphics.*;
+import android.os.SystemClock;
+import android.text.StaticLayout;
+import android.text.TextPaint;
+import android.view.*;
+import android.widget.FrameLayout;
+import androidx.leanback.widget.*;
+import com.example.idan.box.Classes.Dtos.EpgItemDto;
+import com.example.idan.box.Utils;
+import com.example.idan.box.model.Video;
+import com.google.android.exoplayer2.*;
+import com.google.android.exoplayer2.source.TrackGroup;
+import com.google.android.exoplayer2.source.TrackGroupArray;
+import com.google.android.exoplayer2.trackselection.*;
+import java.text.SimpleDateFormat;
+import java.util.*;
+
+/** What lies over a channel in full screen: programme, channels, sound and subtitles. Nothing at all while watching. */
+final class Live extends FrameLayout {
+    interface Owner { void zap(Video v); void back(); void fill(boolean on); }
+
+    private static final int OFF = 0, INFO = 1, FULL = 2, PANEL = 3;
+    private final Owner owner;
+    private final Preview pre;
+    private final FrameLayout low;
+    private final Info info;
+    private final HorizontalGridView strip;
+    private final Bar bar;
+    private final Panel panel;
+    private Rows.Cards cards;
+    private List<Video> list = new ArrayList<>();
+    private int at, mode = OFF;
+    private boolean fill;
+    boolean on;
+
+    Live(Context c, Owner o, Preview p) {
+        super(c);
+        owner = o;
+        pre = p;
+        setClipChildren(false);
+        low = new FrameLayout(c) { @Override public boolean hasOverlappingRendering() { return false; } };
+        low.setClipChildren(false);
+        addView(low, new LayoutParams(-1, -1));
+        info = new Info(c);
+        low.addView(info, new LayoutParams(-1, -1));
+        bar = new Bar(c);
+        LayoutParams b = new LayoutParams(-1, U.px(72));
+        b.topMargin = U.px(648);
+        low.addView(bar, b);
+        strip = new HorizontalGridView(c);
+        strip.setClipChildren(false);
+        strip.setClipToPadding(false);
+        strip.setItemAnimator(null);
+        strip.setHorizontalSpacing(U.px(24));
+        strip.setWindowAlignment(BaseGridView.WINDOW_ALIGN_NO_EDGE);
+        strip.setWindowAlignmentOffset(U.px(96));
+        strip.setWindowAlignmentOffsetPercent(BaseGridView.WINDOW_ALIGN_OFFSET_PERCENT_DISABLED);
+        strip.setItemAlignmentOffset(0);
+        strip.setItemAlignmentOffsetPercent(0);
+        LayoutParams s = new LayoutParams(-1, U.px(320));
+        s.topMargin = U.px(756);
+        low.addView(strip, s);
+        panel = new Panel(c);
+        addView(panel, new LayoutParams(-1, -1));
+        panel.setAlpha(0);
+        low.setAlpha(0);
+        setVisibility(GONE);
+    }
+
+    void open(List<Video> channels, Video v) {
+        on = true;
+        list = channels;
+        at = 0;
+        for (int i = 0; i < list.size(); i++) if (M.key(list.get(i)).equals(M.key(v))) at = i;
+        Rows.R r = new Rows.R("live", "", M.WIDE, "tv", null, null, new ArrayList<>());
+        cards = r.cards;
+        cards.take(new ArrayList<>(list));
+        cards.owner = new Rows.Owner() {
+            @Override public void click(Card c, Rows.R x) { }
+            @Override public void longClick(Card c, Rows.R x) { }
+            @Override public void picked(Rows.R x, int p) { }
+        };
+        strip.setAdapter(cards);
+        strip.setSelectedPosition(at);
+        setVisibility(VISIBLE);
+        info.set(list.get(at));
+        goal = -1;
+        mode(INFO);
+        List<EpgItemDto> l = epg();
+        if (!l.isEmpty()) Hooks.log("guide " + l.size() + " from " + (System.currentTimeMillis() / 1000 - Math.min(l.get(0).start, l.get(0).end)) / 60 + " min ago");
+    }
+
+    void close() {
+        on = false;
+        goal = -1;
+        removeCallbacks(land);
+        mode(OFF);
+        fill = false;
+        owner.fill(false);
+        postDelayed(() -> { if (!on) { setVisibility(GONE); strip.setAdapter(null); } }, 260);
+    }
+
+    Video current() { return list.get(at); }
+
+    void waiting(boolean w) { info.wait = w; info.error = null; info.invalidate(); if (w && mode == OFF && on) mode(INFO); else stay(); }
+    void failed() { info.wait = false; info.error = U.t("This channel is not answering right now", "הערוץ לא מגיב כרגע"); info.invalidate(); mode(INFO); }
+    void refresh() { if (on) info.set(current()); }
+
+    private final Runnable hide = this::fadeOut;
+    private void fadeOut() { if (on && mode != PANEL && !info.wait && info.error == null) mode(OFF); }
+    private void stay() { removeCallbacks(hide); if (mode != OFF) postDelayed(hide, mode == INFO ? 4500 : 8000); }
+
+    private void mode(int m) {
+        int old = mode;
+        mode = m;
+        removeCallbacks(hide);
+        boolean show = m == INFO || m == FULL;
+        low.animate().cancel();
+        low.animate().alpha(show ? 1 : 0).translationY(m == FULL ? 0 : m == INFO ? U.px(348) : U.px(old == FULL ? 60 : 380)).setDuration(show ? 300 : 220).setInterpolator(U.EASE).start();
+        strip.setAlpha(m == FULL ? 1 : 0);
+        bar.setAlpha(m == FULL ? 1 : 0);
+        panel.show(m == PANEL);
+        if (m == FULL) { bar.build(); strip.setSelectedPosition(at); strip.requestFocus(); }
+        else if (m == PANEL) panel.requestFocus();
+        else { setFocusableInTouchMode(true); requestFocus(); }
+        stay();
+    }
+
+    private void zap(int d) {
+        int n = list.size();
+        if (n < 2) return;
+        go(((at + d) % n + n) % n);
+        mode(INFO);
+    }
+    private void go(int i) {
+        at = i;
+        goal = -1;
+        removeCallbacks(land);
+        info.error = null;
+        info.set(list.get(i));
+        owner.zap(list.get(i));
+    }
+
+    // ---- keys -------------------------------------------------------------
+
+    boolean key(KeyEvent e) {
+        int k = e.getKeyCode();
+        boolean down = e.getAction() == KeyEvent.ACTION_DOWN, once = down && e.getRepeatCount() == 0;
+        boolean ok = k == KeyEvent.KEYCODE_DPAD_CENTER || k == KeyEvent.KEYCODE_ENTER || k == KeyEvent.KEYCODE_NUMPAD_ENTER;
+        if (k == KeyEvent.KEYCODE_BACK) {
+            if (!down && !e.isCanceled()) { if (mode == PANEL) mode(FULL); else if (mode == FULL) mode(OFF); else owner.back(); }
+            return true;
+        }
+        if (k == KeyEvent.KEYCODE_VOLUME_UP || k == KeyEvent.KEYCODE_VOLUME_DOWN || k == KeyEvent.KEYCODE_VOLUME_MUTE) return false;
+        if (k == KeyEvent.KEYCODE_CHANNEL_UP || k == KeyEvent.KEYCODE_MEDIA_NEXT || k == KeyEvent.KEYCODE_PAGE_UP) { if (once) zap(1); return true; }
+        if (k == KeyEvent.KEYCODE_CHANNEL_DOWN || k == KeyEvent.KEYCODE_MEDIA_PREVIOUS || k == KeyEvent.KEYCODE_PAGE_DOWN) { if (once) zap(-1); return true; }
+        if (k == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE || k == KeyEvent.KEYCODE_MEDIA_PLAY || k == KeyEvent.KEYCODE_MEDIA_PAUSE || k == KeyEvent.KEYCODE_MEDIA_STOP) {
+            if (once) { pre.toggle(); if (mode == OFF) mode(INFO); else stay(); info.invalidate(); }
+            return true;
+        }
+        if (k == KeyEvent.KEYCODE_MEDIA_REWIND || k == KeyEvent.KEYCODE_MEDIA_FAST_FORWARD) { if (down) move(k == KeyEvent.KEYCODE_MEDIA_REWIND ? -1 : 1, e.getRepeatCount()); return true; }
+        if (mode == PANEL) { if (down) panel.key(k, ok && once); return true; }
+        if (mode != FULL) {
+            if (!down) return true;
+            if ((k == KeyEvent.KEYCODE_DPAD_LEFT || k == KeyEvent.KEYCODE_DPAD_RIGHT) && move(k == KeyEvent.KEYCODE_DPAD_LEFT ? -1 : 1, e.getRepeatCount())) return true;
+            if (ok && once && goal >= 0) { land.run(); return true; }
+            if (ok || k == KeyEvent.KEYCODE_DPAD_LEFT || k == KeyEvent.KEYCODE_DPAD_RIGHT || k == KeyEvent.KEYCODE_MENU || k == KeyEvent.KEYCODE_INFO) { if (once) mode(FULL); }
+            else if (k == KeyEvent.KEYCODE_DPAD_UP) { if (once) zap(1); }
+            else if (k == KeyEvent.KEYCODE_DPAD_DOWN) { if (once) zap(-1); }
+            return true;
+        }
+        stay();
+        if (strip.hasFocus()) {
+            if (ok) { if (once) { int i = strip.getSelectedPosition(); if (i != at && i >= 0) { go(i); mode(INFO); } else mode(OFF); } return true; }
+            if (k == KeyEvent.KEYCODE_DPAD_UP) { if (once) bar.requestFocus(); return true; }
+            if (k == KeyEvent.KEYCODE_DPAD_DOWN) { if (once) mode(OFF); return true; }
+            return strip.dispatchKeyEvent(e) || true;
+        }
+        if (bar.hasFocus() && down) {
+            if (k == KeyEvent.KEYCODE_DPAD_DOWN) strip.requestFocus();
+            else if (k == KeyEvent.KEYCODE_DPAD_UP) mode(pre.span() != null ? INFO : OFF);
+            else bar.key(k, ok && once);
+        }
+        return true;
+    }
+
+    // ---- time -------------------------------------------------------------
+
+    private long goal = -1;
+    private final Runnable land = this::land;
+    private void land() { removeCallbacks(land); if (goal < 0) return; long g = goal; goal = -1; pre.seek(g); info.invalidate(); stay(); }
+
+    /** Left is always earlier. Nothing is loaded until the key rests. False when the station keeps nothing. */
+    private boolean move(int d, int held) {
+        long[] s = pre.span();
+        if (s == null) return false;
+        long step = held < 6 ? 15_000 : held < 20 ? 30_000 : held < 45 ? 60_000 : 120_000;
+        goal = Math.max(s[0], Math.min(s[1], (goal >= 0 ? goal : s[2]) + d * step));
+        removeCallbacks(land);
+        postDelayed(land, 500);
+        if (mode != INFO) mode(INFO); else stay();
+        info.invalidate();
+        return true;
+    }
+
+    private List<EpgItemDto> epg() {
+        Video v = current();
+        try { if (v.epgList == null) Utils.setEpgToChannel(v); } catch (Throwable e) { Hooks.log(e); }
+        return v.epgList == null ? Collections.emptyList() : v.epgList;
+    }
+    private static String hm(long ms) { return new SimpleDateFormat("HH:mm", Locale.US).format(new Date(ms)); }
+    private static String ago(long ms) {
+        long m = Math.round(ms / 60000f);
+        if (ms < 60000) return U.t(ms / 1000 + " s behind", ms / 1000 + " שנ' אחרי השידור החי");
+        if (m < 60) return U.t(m + " min behind", m + " דק' אחרי השידור החי");
+        String x = String.format(Locale.US, "%d:%02d", m / 60, m % 60);
+        return U.t(x + " h behind", x + " שע' אחרי השידור החי");
+    }
+
+    // ---- choices ----------------------------------------------------------
+
+    /** Sound or subtitle tracks of the running stream. */
+    private List<Panel.Item> tracks(int type) {
+        List<Panel.Item> l = new ArrayList<>();
+        Preview.Slot s = pre.main;
+        MappingTrackSelector.MappedTrackInfo m = s.ts == null ? null : s.ts.getCurrentMappedTrackInfo();
+        if (m == null) return l;
+        for (int r = 0; r < m.getRendererCount(); r++) {
+            if (m.getRendererType(r) != type) continue;
+            TrackGroupArray g = m.getTrackGroups(r);
+            TrackSelection now = s.player == null ? null : s.player.getCurrentTrackSelections().get(r);
+            for (int i = 0; i < g.length; i++) {
+                TrackGroup t = g.get(i);
+                Format f = t.getFormat(0);
+                String n = f.label != null ? f.label : f.language != null && !f.language.equals("und") ? new Locale(f.language).getDisplayLanguage() : U.t("Track ", "רצועה ") + (l.size() + 1);
+                final int rr = r, ii = i;
+                boolean sel = now != null && now.getTrackGroup() == t && !s.ts.getParameters().getRendererDisabled(r);
+                l.add(new Panel.Item(n, "", sel, () -> s.ts.setParameters(s.ts.buildUponParameters().setRendererDisabled(rr, false).setSelectionOverride(rr, g, new DefaultTrackSelector.SelectionOverride(ii, 0)))));
+            }
+            if (type == C.TRACK_TYPE_TEXT && g.length > 0) {
+                boolean none = now == null;
+                final int rr = r;
+                l.add(0, new Panel.Item(U.t("Off", "ללא"), "", none, () -> s.ts.setParameters(s.ts.buildUponParameters().clearSelectionOverrides(rr).setRendererDisabled(rr, true))));
+            }
+        }
+        return l;
+    }
+
+    private List<Panel.Item> guide() {
+        List<Panel.Item> l = new ArrayList<>();
+        long[] s = pre.span();
+        long now = System.currentTimeMillis() / 1000, here = s == null || s[1] - s[2] < 15000 ? now : s[2] / 1000;
+        SimpleDateFormat f = new SimpleDateFormat("HH:mm", Locale.US), d = new SimpleDateFormat("EEEE", U.he ? new Locale("iw") : Locale.ENGLISH);
+        String today = d.format(new Date());
+        for (EpgItemDto x : epg()) {
+            long a = Math.min(x.start, x.end), b = Math.max(x.start, x.end);
+            if (b <= now && (s == null || b < s[0] / 1000 - 6 * 3600)) continue;
+            // what already ran can be watched as far as the station still keeps it
+            boolean can = s != null && a < now && b > s[0] / 1000 + 60, cut = can && a < s[0] / 1000;
+            final long to = a * 1000;
+            String day = d.format(new Date(a * 1000));
+            l.add(new Panel.Item(M.clean(x.name), (day.equals(today) ? "" : day + "  ") + f.format(new Date(a * 1000)) + " - " + f.format(new Date(b * 1000)) + (cut ? U.t("  ·  from ", "  ·  זמין מ-") + hm(s[0]) : ""), a <= here && here < b,
+                    can ? () -> { goal = -1; removeCallbacks(land); pre.seek(to); if (!pre.playing()) pre.toggle(); mode(INFO); info.invalidate(); } : null, can, b <= now && !can));
+            if (l.size() > 80) break;
+        }
+        return l;
+    }
+
+    // ---- programme --------------------------------------------------------
+
+    private final class Info extends View {
+        private final TextPaint t = U.paint(58, 3, U.INK), s = U.paint(26, 1, U.SOFT), n = U.paint(26, 2, U.INK), k = U.paint(22, 2, U.INK);
+        private final Paint q = new Paint(Paint.ANTI_ALIAS_FLAG), shade = new Paint();
+        private final RectF r = new RectF();
+        private M m;
+        boolean wait;
+        String error;
+        Info(Context c) { super(c); }
+        void set(Video v) { m = M.of(v, M.LIVE); setContentDescription(m.name + ", " + m.title); invalidate(); }
+        @Override protected void onSizeChanged(int w, int h, int a, int b) {
+            shade.setShader(new LinearGradient(0, U.px(190), 0, U.px(640), new int[]{0x000e1011, 0x8c0e1011, 0xe60e1011, 0xf50e1011}, new float[]{0, .34f, .62f, 1}, Shader.TileMode.CLAMP));
+        }
+        @Override protected void onDraw(Canvas c) {
+            if (m == null) return;
+            float w = getWidth(), a = U.px(96);
+            c.drawRect(0, U.px(190), w, getHeight() + U.px(20), shade);
+            Bitmap lg = U.logo(m.logo);
+            float x = a, y = U.px(420);
+            if (lg != null) {
+                float hh = U.px(54), ww = Math.min(U.px(170), lg.getWidth() * hh / lg.getHeight());
+                hh = ww * lg.getHeight() / lg.getWidth();
+                r.set(U.rtl ? w - x - ww : x, y - hh / 2, U.rtl ? w - x : x + ww, y + hh / 2);
+                c.drawBitmap(lg, null, r, q);
+                x += ww + U.px(24);
+            } else {
+                U.line(c, m.name, n, a, w - a, y + U.px(9));
+                x += n.measureText(m.name) + U.px(24);
+            }
+            long[] sp = pre.span();
+            long here = sp == null ? 0 : goal >= 0 ? goal : sp[2];
+            boolean late = sp != null && sp[1] - here > 15000;
+            String title = m.title;
+            String[] meta = m.meta;
+            float part = m.progress;
+            if (late) for (EpgItemDto i : epg()) {
+                long i0 = Math.min(i.start, i.end) * 1000, i1 = Math.max(i.start, i.end) * 1000;
+                if (here >= i0 && here < i1) { title = M.clean(i.name); meta = new String[]{hm(i0) + " - " + hm(i1)}; break; }
+            }
+            // the one place red is used
+            String tag = late && error == null && pre.playing() ? ago(sp[1] - here) : error != null ? U.t("OFFLINE", "לא זמין") : pre.playing() || wait ? U.t("LIVE", "חי") : U.t("PAUSED", "מושהה");
+            float z = n.measureText(tag) + U.px(28);
+            q.setColor(!late && error == null && (pre.playing() || wait) ? U.LIVE : U.HI);
+            r.set(U.rtl ? w - x - z : x, y - U.px(20), U.rtl ? w - x : x + z, y + U.px(20));
+            c.drawRoundRect(r, U.px(6), U.px(6), q);
+            U.center(c, tag, n, r.left, r.right, y + U.px(9));
+            q.setColor(U.INK);
+            if (wait) {
+                float o = U.px(17), cx = U.rtl ? r.left - U.px(44) : r.right + U.px(44);
+                q.setStyle(Paint.Style.STROKE);
+                q.setStrokeWidth(U.px(5));
+                q.setColor(U.ACC);
+                r.set(cx - o, y - o, cx + o, y + o);
+                c.drawArc(r, SystemClock.uptimeMillis() / 3 % 360, 250, false, q);
+                q.setStyle(Paint.Style.FILL);
+                postInvalidateOnAnimation();
+            }
+            U.line(c, error != null ? error : title, t, a, w - a, U.px(516));
+            StringBuilder b = new StringBuilder();
+            for (String e : meta) if (e.length() > 0) b.append(b.length() > 0 ? "     " : "").append(e);
+            U.line(c, b, s, a, w - a, U.px(564));
+            // time runs from left to right, like the keys that move through it
+            if (sp != null) {
+                float l = a, e = w - a, yy = U.px(594), len = Math.max(1, sp[1] - sp[0]), x1 = l + (e - l) * Math.min(1, (here - sp[0]) / len);
+                q.setColor(0x40ffffff);
+                r.set(l, yy, e, yy + U.px(6));
+                c.drawRoundRect(r, U.px(3), U.px(3), q);
+                q.setColor(U.ACC);
+                r.set(l, yy, x1, yy + U.px(6));
+                c.drawRoundRect(r, U.px(3), U.px(3), q);
+                q.setColor(U.BG);
+                for (EpgItemDto i : epg()) {
+                    long i0 = Math.min(i.start, i.end) * 1000;
+                    if (i0 > sp[0] && i0 < sp[1]) { float g = l + (e - l) * (i0 - sp[0]) / len; c.drawRect(g - U.px(2), yy, g + U.px(2), yy + U.px(6), q); }
+                }
+                q.setColor(U.INK);
+                c.drawCircle(x1, yy + U.px(3), U.px(goal >= 0 ? 15 : 10), q);
+                String at = hm(here);
+                float half = k.measureText(at) / 2, mid = Math.max(l + half, Math.min(e - half, x1)), base = U.px(636);
+                k.setColor(U.INK);
+                c.drawText(at, mid - half, base, k);
+                k.setColor(U.DIM);
+                String from = hm(sp[0]), end = U.t("Live", "שידור חי");
+                if (mid - half > l + k.measureText(from) + U.px(20)) c.drawText(from, l, base, k);
+                float z1 = k.measureText(end);
+                if (mid + half < e - z1 - U.px(20)) c.drawText(end, e - z1, base, k);
+                if (mode != OFF) postInvalidateDelayed(1000);
+            } else if (part >= 0) {
+                float l = a, e = w - a, yy = U.px(594), p = (e - l) * Math.min(1, part);
+                q.setColor(0x40ffffff);
+                r.set(l, yy, e, yy + U.px(6));
+                c.drawRoundRect(r, U.px(3), U.px(3), q);
+                q.setColor(U.ACC);
+                r.set(l, yy, l + p, yy + U.px(6));
+                c.drawRoundRect(r, U.px(3), U.px(3), q);
+            }
+            q.setColor(U.INK);
+        }
+    }
+
+    // ---- buttons ----------------------------------------------------------
+
+    private final class Bar extends View {
+        private final List<String> names = new ArrayList<>(), icons = new ArrayList<>();
+        private final List<Runnable> acts = new ArrayList<>();
+        private final TextPaint p = U.paint(26, 2, U.INK);
+        private final Paint q = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final RectF r = new RectF();
+        private int sel;
+        Bar(Context c) { super(c); setFocusable(true); setFocusableInTouchMode(true); if (android.os.Build.VERSION.SDK_INT >= 26) setDefaultFocusHighlightEnabled(false); }
+        private void add(String n, String i, Runnable a) { names.add(n); icons.add(i); acts.add(a); }
+        void build() {
+            names.clear(); icons.clear(); acts.clear();
+            add(pre.playing() ? U.t("Pause", "השהיה") : U.t("Play", "ניגון"), pre.playing() ? "pause" : "play", () -> { pre.toggle(); build(); info.invalidate(); });
+            long[] s = pre.span();
+            if (s != null && s[1] - s[2] > 15000) add(U.t("Back to live", "חזרה לשידור החי"), "live", () -> { pre.live(); mode(INFO); info.invalidate(); });
+            if (!guide().isEmpty()) add(U.t("Guide", "לוח שידורים"), "list", () -> choose(U.t("Guide", "לוח שידורים"), guide()));
+            if (tracks(C.TRACK_TYPE_AUDIO).size() > 1) add(U.t("Audio", "שמע"), "radio", () -> choose(U.t("Audio", "שמע"), tracks(C.TRACK_TYPE_AUDIO)));
+            if (!tracks(C.TRACK_TYPE_TEXT).isEmpty()) add(U.t("Subtitles", "כתוביות"), "subs", () -> choose(U.t("Subtitles", "כתוביות"), tracks(C.TRACK_TYPE_TEXT)));
+            add(fill ? U.t("Fit picture", "התאמה למסך") : U.t("Fill screen", "מילוי מסך"), "fill", () -> { fill = !fill; owner.fill(fill); build(); });
+            sel = Math.min(sel, names.size() - 1);
+            invalidate();
+        }
+        private void choose(String t, List<Panel.Item> l) { panel.set(t, l); mode(PANEL); }
+        void key(int k, boolean ok) {
+            int fwd = U.rtl ? KeyEvent.KEYCODE_DPAD_LEFT : KeyEvent.KEYCODE_DPAD_RIGHT, bck = U.rtl ? KeyEvent.KEYCODE_DPAD_RIGHT : KeyEvent.KEYCODE_DPAD_LEFT;
+            if (k == fwd && sel < names.size() - 1) sel++;
+            else if (k == bck && sel > 0) sel--;
+            else if (ok) { acts.get(sel).run(); return; }
+            setContentDescription(names.get(sel));
+            invalidate();
+        }
+        @Override protected void onFocusChanged(boolean g, int d, Rect x) { super.onFocusChanged(g, d, x); if (g && sel < names.size()) setContentDescription(names.get(sel)); invalidate(); }
+        @Override protected void onDraw(Canvas c) {
+            float x = U.px(96), w = getWidth(), h = getHeight();
+            for (int i = 0; i < names.size(); i++) {
+                boolean f = i == sel && hasFocus();
+                float z = p.measureText(names.get(i)) + U.px(108), l = U.rtl ? w - x - z : x;
+                q.setColor(f ? U.INK : 0x33ffffff);
+                r.set(l, 0, l + z, h);
+                c.drawRoundRect(r, U.px(U.RB), U.px(U.RB), q);
+                p.setColor(f ? U.DARK : U.INK);
+                U.icon(c, icons.get(i), U.rtl ? l + z - U.px(28) - U.px(30) : l + U.px(28), (h - U.px(30)) / 2, U.px(30), f ? U.DARK : U.INK);
+                float tx = U.rtl ? l + U.px(30) : l + U.px(74);
+                c.drawText(names.get(i), tx, h / 2 + U.px(9), p);
+                x += z + U.px(16);
+            }
+        }
+    }
+
+    // ---- list at the side -------------------------------------------------
+
+    static final class Panel extends View {
+        static final class Item {
+            final String text, sub; final boolean on; final Runnable act;
+            boolean can, gone;
+            Item(String t, String s, boolean o, Runnable a) { text = t; sub = s; on = o; act = a; }
+            Item(String t, String s, boolean o, Runnable a, boolean c, boolean g) { this(t, s, o, a); can = c; gone = g; }
+        }
+        private List<Item> l = new ArrayList<>();
+        private String title = "";
+        private int sel;
+        private float f, at;
+        private ValueAnimator an, mv;
+        private final TextPaint h = U.paint(40, 3, U.INK), p = U.paint(27, 2, U.INK), s = U.paint(22, 1, U.DIM);
+        private final Paint q = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final RectF r = new RectF();
+        Panel(Context c) { super(c); setFocusable(true); setFocusableInTouchMode(true); if (android.os.Build.VERSION.SDK_INT >= 26) setDefaultFocusHighlightEnabled(false); }
+        void set(String t, List<Item> x) { title = t; l = x; sel = 0; for (int i = 0; i < x.size(); i++) if (x.get(i).on) sel = i; at = sel; }
+        void show(boolean on) {
+            if (on == (f > 0) && an == null) return;
+            if (an != null) an.cancel();
+            if (on) setAlpha(1);
+            an = ValueAnimator.ofFloat(f, on ? 1 : 0);
+            an.setDuration(on ? 280 : 200);
+            an.setInterpolator(U.EASE);
+            an.addUpdateListener(v -> { f = (float) v.getAnimatedValue(); invalidate(); });
+            an.start();
+        }
+        void key(int k, boolean ok) {
+            int n = k == KeyEvent.KEYCODE_DPAD_DOWN ? sel + 1 : k == KeyEvent.KEYCODE_DPAD_UP ? sel - 1 : sel;
+            if (n != sel && n >= 0 && n < l.size()) {
+                sel = n;
+                if (mv != null) mv.cancel();
+                mv = ValueAnimator.ofFloat(at, n);
+                mv.setDuration(160);
+                mv.addUpdateListener(v -> { at = (float) v.getAnimatedValue(); invalidate(); });
+                mv.start();
+                setContentDescription(l.get(n).text);
+            }
+            if (ok && sel < l.size() && l.get(sel).act != null) {
+                l.get(sel).act.run();
+                List<Item> x = new ArrayList<>();
+                for (int i = 0; i < l.size(); i++) x.add(new Item(l.get(i).text, l.get(i).sub, i == sel, l.get(i).act, l.get(i).can, l.get(i).gone));
+                l = x;
+                invalidate();
+            }
+        }
+        @Override protected void onDraw(Canvas c) {
+            if (f <= 0) return;
+            float w = getWidth(), hh = getHeight(), z = U.px(640), left = U.rtl ? w - z * f : -z * (1 - f), st = U.px(96);
+            q.setColor(U.PANEL);
+            c.drawRect(left, 0, left + z, hh, q);
+            U.line(c, title, h, left + U.px(56), left + z - U.px(56), U.px(110));
+            float top = U.px(160), off = Math.max(0, at * st - (hh - top) * .4f);
+            c.save();
+            c.clipRect(left, top, left + z, hh);
+            for (int i = 0; i < l.size(); i++) {
+                float y = top + i * st - off;
+                if (y < top - st || y > hh) continue;
+                Item x = l.get(i);
+                boolean me = i == sel;
+                if (me) { q.setColor(U.INK); r.set(left + U.px(32), y + U.px(4), left + z - U.px(32), y + st - U.px(4)); c.drawRoundRect(r, U.px(20), U.px(20), q); }
+                p.setColor(me ? x.gone ? 0xff7b7e81 : U.DARK : x.gone ? U.OFF : U.INK);
+                s.setColor(me ? 0xff4a4d50 : U.DIM);
+                float a = left + U.px(56), b = left + z - U.px(56), in = x.on || x.can ? U.px(44) : 0;
+                if (x.can && !x.on) U.icon(c, "play", U.rtl ? a : b - U.px(28), y + st / 2 - U.px(14), U.px(28), me ? U.DARK : U.ACC);
+                if (x.on) U.icon(c, "check", U.rtl ? a : b - U.px(28), y + st / 2 - U.px(14), U.px(28), me ? U.DARK : U.ACC);
+                float l0 = U.rtl ? a + in : a, r0 = U.rtl ? b : b - in;
+                U.line(c, x.text, p, l0, r0, y + st / 2 + (x.sub.isEmpty() ? U.px(9) : -U.px(5)));
+                if (!x.sub.isEmpty()) U.line(c, x.sub, s, l0, r0, y + st / 2 + U.px(26));
+            }
+            c.restore();
+        }
+    }
+}
