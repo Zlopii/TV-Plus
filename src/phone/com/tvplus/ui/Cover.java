@@ -47,6 +47,7 @@ final class Cover extends View {
 
     static void put(Activity a, Object f) {
         U.init(a);
+        Fix.born(f);
         Cover c = new Cover(a, f);
         try { Deck.put(a, (Fragment) f, c.what); } catch (Throwable e) { Hooks.log(e); }
         ((ViewGroup) a.findViewById(android.R.id.content)).addView(c, new ViewGroup.LayoutParams(-1, -1));

@@ -160,7 +160,7 @@ public final class Hooks {
             U.init(c);
             android.widget.TextView v = new android.widget.TextView(c);
             if (s != null && (s.toString().startsWith("Server was") || s.toString().startsWith("Nickname already"))) fresh = true;
-            v.setText(word(s));
+            v.setText(word(Fix.plainly(s)));
             v.setTextColor(U.INK);
             v.setTypeface(U.T[1]);
             v.setTextSize(0, U.px(14.5f));
@@ -341,6 +341,7 @@ public final class Hooks {
                 e.setSingleLine(true);
                 if (!list && digits == -1) e.setTransformationMethod(android.text.method.PasswordTransformationMethod.getInstance());
                 e.setImeOptions(last ? android.view.inputmethod.EditorInfo.IME_ACTION_DONE : android.view.inputmethod.EditorInfo.IME_ACTION_NEXT);
+                Fix.next(e, last ? ok : all.get(i + 1));
                 ViewGroup.MarginLayoutParams l = (ViewGroup.MarginLayoutParams) e.getLayoutParams();
                 l.width = -1;
                 l.setMargins(U.px(20), U.px(6), U.px(20), U.px(last ? 10 : 4));

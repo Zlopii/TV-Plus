@@ -11,6 +11,7 @@ final class Img {
     /** The picture library keeps a fixed amount of pictures in memory, and none while the app is not on screen. */
     static void setup(Context c) {
         if (memory != null) return;
+        Fix.lanes();
         memory = new com.squareup.picasso.LruCache(U.PHONE ? 12 << 20 : 20 << 20);
         try { Picasso.setSingletonInstance(new Picasso.Builder(c).memoryCache(memory).build()); } catch (IllegalStateException already) { return; }
         c.registerComponentCallbacks(new android.content.ComponentCallbacks2() {

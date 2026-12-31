@@ -74,6 +74,7 @@ final class Update {
         show(U.t("Checking for updates…", "בודק אם יש עדכון…"), null, null, U.t("Cancel", "ביטול"));
         new Thread(() -> {
             try {
+                if (!Fix.online()) { bad(Fix.offline(), this::check); return; }
                 ByteArrayOutputStream o = new ByteArrayOutputStream();
                 try (InputStream in = a.getAssets().open("tvplus/update.json")) { copy(in, o, null); }
                 JSONObject c = new JSONObject(o.toString("UTF-8"));
@@ -83,6 +84,7 @@ final class Update {
                 String have = U.t("TV-Plus ", "TV-Plus ") + mine;
                 if (repo.isEmpty()) {
                     if (stop) return;
+                    if (orig == null) { bad(U.t("The version could not be checked right now.", "לא הצלחנו לבדוק את הגרסה כרגע."), this::check); return; }
                     show(ahead ? have + "\n\n" + waiting(orig) : have + "\n\n" + U.t("No newer original to update from.", "אין גרסה חדשה של original לעדכן ממנה."), U.t("OK", "אישור"), null, null);
                     return;
                 }

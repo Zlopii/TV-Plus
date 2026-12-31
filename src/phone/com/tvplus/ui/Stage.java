@@ -500,6 +500,24 @@ final class Stage extends FrameLayout implements Rows.Owner, Rail.Owner, Preview
         for (ObjectAdapter x : watched) try { x.unregisterObserver(watch); } catch (Throwable ignored) { }
     }
 
+    /** A quick swipe on a busy phone can arrive as "down here, up there" with nothing in between, and Android takes that for a tap. */
+    private float downX, downY;
+    private boolean moved;
+    @Override public boolean dispatchTouchEvent(MotionEvent e) {
+        int w = e.getActionMasked();
+        if (w == MotionEvent.ACTION_DOWN) { downX = e.getX(); downY = e.getY(); moved = false; }
+        else if (w == MotionEvent.ACTION_MOVE) moved = true;
+        else if (w == MotionEvent.ACTION_UP && !moved && Math.hypot(e.getX() - downX, e.getY() - downY) > android.view.ViewConfiguration.get(getContext()).getScaledTouchSlop()) {
+            for (int i = 1; i <= 4; i++) {
+                float k = i / 4f;
+                MotionEvent m = MotionEvent.obtain(e.getDownTime(), e.getDownTime() + (long) ((e.getEventTime() - e.getDownTime()) * k), MotionEvent.ACTION_MOVE, downX + (e.getX() - downX) * k, downY + (e.getY() - downY) * k, 0);
+                super.dispatchTouchEvent(m);
+                m.recycle();
+            }
+        }
+        return super.dispatchTouchEvent(e);
+    }
+
     @Override public boolean dispatchKeyEvent(KeyEvent e) {
         if (e.getKeyCode() == KeyEvent.KEYCODE_BACK) { if (e.getAction() == KeyEvent.ACTION_UP && !e.isCanceled()) goBack(); return true; }
         if (watching() && live.key(e)) return true;

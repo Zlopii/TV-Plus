@@ -190,6 +190,17 @@ public final class Fix {
         }
     }
 
+    /** A player that closes while the next film is already on its way (small window) must not take that one's cookies away. */
+    private static final java.util.WeakHashMap<Object, Long> BORN = new java.util.WeakHashMap<>();
+    static void born(Object f) { BORN.put(f, SystemClock.elapsedRealtime()); }
+    public static void clean(Object f) {
+        Long b = BORN.get(f);
+        if (b != null && Host.tapped() < 30_000 && SystemClock.elapsedRealtime() - Host.tapped() > b) return;
+        com.example.idan.box.Classes.WebapiSingleton.clearCookieJar();
+        com.example.idan.box.Classes.WebapiSingleton.clearHeaders();
+        com.example.idan.box.Classes.WebapiSingleton.clearBasicToken();
+    }
+
     static final boolean TRACE = false;
     private static final okhttp3.Interceptor TIMES = c -> {
         long t = SystemClock.elapsedRealtime();
@@ -222,6 +233,37 @@ public final class Fix {
         } catch (Throwable e) { Hooks.log(e); }
         return Utils.MapVideo(v, to);
     }
+    /** Channel 9 waited without an end for a page that no longer exists. */
+    private static final ThreadLocal<long[]> NAP = new ThreadLocal<>();
+    public static void nap(long ms) {
+        long now = SystemClock.elapsedRealtime();
+        long[] n = NAP.get();
+        if (n == null || now - n[1] > 3000) NAP.set(n = new long[]{now, now});
+        if (now - n[0] > 12_000) { NAP.remove(); throw new IllegalStateException("no answer"); }
+        n[1] = now + ms;
+        SystemClock.sleep(ms);
+    }
+
+    /** The original's tasks run one after the other, so one that hangs kept every list in the app waiting. Here the next one starts after four seconds. */
+    private static final class Lane implements java.util.concurrent.Executor {
+        final java.util.concurrent.Executor pool = new java.util.concurrent.ThreadPoolExecutor(0, 64, 20, java.util.concurrent.TimeUnit.SECONDS, new java.util.concurrent.SynchronousQueue<>(), r -> new Thread(r, "lane"));
+        final java.util.ArrayDeque<Runnable> wait = new java.util.ArrayDeque<>();
+        final android.os.Handler h = new android.os.Handler(android.os.Looper.getMainLooper());
+        Runnable on;
+        @Override public synchronized void execute(Runnable r) { wait.add(r); if (on == null) next(); }
+        private void next() {
+            final Runnable r = on = wait.poll();
+            if (r == null) return;
+            final Runnable late = () -> done(r);
+            h.postDelayed(late, 4000);
+            pool.execute(() -> { try { r.run(); } finally { h.removeCallbacks(late); done(r); } });
+        }
+        private synchronized void done(Runnable r) { if (on == r) next(); }
+    }
+    static void lanes() {
+        try { android.os.AsyncTask.class.getMethod("setDefaultExecutor", java.util.concurrent.Executor.class).invoke(null, new Lane()); } catch (Throwable e) { Hooks.log(e); }
+    }
+
     /** The original waits for one station before it asks for anything else. */
     public static android.os.AsyncTask run(android.os.AsyncTask t, Object[] x) { return t.executeOnExecutor(android.os.AsyncTask.THREAD_POOL_EXECUTOR, x); }
 
@@ -262,7 +304,13 @@ public final class Fix {
 
     private static final String[][] WORDS = {
             {"OK", "אישור"}, {"Ok", "אישור"}, {"Cancel", "ביטול"}, {"Password was set", "הסיסמה נשמרה"}, {"Error !!! please ask you parents.", "הסיסמה הנוכחית לא נכונה"},
-            {"Enter iptv name and address :", "שם לבחירתך וכתובת של רשימת ערוצים (M3U)"}, {"name", "שם"}, {"https://", "כתובת, למשל https://…"}};
+            {"Enter iptv name and address :", "שם לבחירתך וכתובת של רשימת ערוצים (M3U)"}, {"name", "שם"}, {"שגיאת טעינה... ", "הסרטון לא זמין כרגע"}, {"https://", "כתובת, למשל https://…"}};
+    /** The original shows what its code complains about; a person gets a sentence. */
+    static CharSequence plainly(CharSequence s) {
+        if (s == null || s.toString().trim().isEmpty() || s.toString().matches("(?is)null|timeout|.*(attempt to |java\\.|exception|unable to resolve|failed to connect|null object|end of input|expected .* but was|unexpected ).*"))
+            return online() ? U.t("Something went wrong. Please try again.", "משהו השתבש, כדאי לנסות שוב.") : offline();
+        return word(s);
+    }
     static CharSequence word(CharSequence s) { if (U.he && s != null) for (String[] w : WORDS) if (w[0].contentEquals(s)) return w[1]; return s; }
 
     public static AlertDialog show(AlertDialog.Builder b) { AlertDialog d = b.create(); show(d); return d; }
@@ -275,7 +323,7 @@ public final class Fix {
             View root = d.getWindow().getDecorView();
             root.setLayoutDirection(U.rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
             TextView m = d.findViewById(android.R.id.message);
-            if (m != null) m.setText(word(m.getText()));
+            if (m != null) m.setText(word(m.getText()).toString().replaceAll("\\+\\([0-9() ]+[0-9]", "\u2066$0\u2069"));
             for (int i : new int[]{-1, -2, -3}) { Button x = d.getButton(i); if (x != null) x.setText(word(x.getText())); }
             List<EditText> l = new ArrayList<>();
             fields(root, l);
@@ -304,6 +352,8 @@ public final class Fix {
                     e.setPadding(U.px(28), U.px(20), U.px(28), U.px(20));
                     e.setSingleLine(true);
                     e.setImeOptions(i == l.size() - 1 ? 6 : 5);
+                    final View then = i < l.size() - 1 ? l.get(i + 1) : ok;
+                    next(e, then);
                     if (e.getLayoutParams() instanceof ViewGroup.MarginLayoutParams) { ViewGroup.MarginLayoutParams p = (ViewGroup.MarginLayoutParams) e.getLayoutParams(); p.width = -1; p.setMargins(U.px(48), U.px(8), U.px(48), U.px(8)); e.setLayoutParams(p); }
                     e.addTextChangedListener(new android.text.TextWatcher() {
                         @Override public void beforeTextChanged(CharSequence x, int s, int n, int k) { }
@@ -317,6 +367,16 @@ public final class Fix {
             f.run();
             root.post(f);
         } catch (Throwable e) { Hooks.log(e); }
+    }
+    /** The "next" key of a keyboard goes to the next field, with the keys of a remote too. */
+    static void next(EditText e, View then) {
+        e.setOnEditorActionListener((v, id, k) -> {
+            if (k != null && k.getAction() != KeyEvent.ACTION_UP) return true;
+            android.view.inputmethod.InputMethodManager im = (android.view.inputmethod.InputMethodManager) v.getContext().getSystemService(android.content.Context.INPUT_METHOD_SERVICE);
+            if (then != null && then.isEnabled()) then.requestFocus();
+            if (then instanceof EditText) im.showSoftInput(then, 0); else im.hideSoftInputFromWindow(v.getWindowToken(), 0);
+            return true;
+        });
     }
     static void focus(AlertDialog d, List<EditText> l) {
         if (!l.isEmpty()) return;

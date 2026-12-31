@@ -191,10 +191,17 @@ def settings(s):
     # one name for two different choices
     return s.replace('android:entries="@array/tmdb_source" android:title="@string/pref_key_TMDB_in_search"','android:entries="@array/tmdb_source" android:title="איפה לחפש סרטים וסדרות"').replace('android:entries="@array/tmdb_type" android:title="@string/pref_key_TMDB_in_search"','android:entries="@array/tmdb_type" android:title="סדר הרשימות"')
 for f in glob.glob(A+'/res/xml*/settings.xml'): edit(f,'50 מגה',settings,'')
-TEXT={'preferance':'הגדרות TV-Plus','password_dialog_title':'סיסמה','password_dialog_old_hint':'הסיסמה הנוכחית (בהתחלה 1234)','password_dialog_new_password_hint':'סיסמה (בהתחלה 1234)','EXTERNAL_APPLICATIONS_CATEGORY':'אפליקציות מותקנות',
+TEXT={'action_save':'⭐שמירה','action_remove':'🗑️הסרה','preferance':'הגדרות TV-Plus','password_dialog_title':'סיסמה','password_dialog_old_hint':'הסיסמה הנוכחית (בהתחלה 1234)','password_dialog_new_password_hint':'סיסמה (בהתחלה 1234)','EXTERNAL_APPLICATIONS_CATEGORY':'אפליקציות מותקנות',
       'pref_TMDB_in_search_settings_title':'סרטים וסדרות','preference_ask_adult_password_channel':'לבקש סיסמה בכל ערוץ מסונן'}
 for v in ('values','values-iw'):
     f=A+'/res/%s/strings.xml'%v; s=rd(f); t=s
     for k,x in TEXT.items(): t=re.sub(r'(<string name="%s">)[^<]*'%k,lambda m:m.group(1)+x,t)
     t=t.replace('אפלקצ','אפליקצ').replace('בלחיצה על הכפתור הבנתי','בלחיצה על הכפתור אוקיי').replace('. .אם','. אם').replace(' ,',', ').replace(',  ',', ')
     if t!=s: open(f,'w',encoding='utf8',newline='\n').write(t); print('texts',v)
+edit('Tasks/LiveTv/Channel9AsyncTask.smali',F+'->nap(',lambda s:s.replace('Landroid/os/SystemClock;->sleep(J)V',F+'->nap(J)V'))
+W='Lcom/example/idan/box/Classes/WebapiSingleton;->clear'
+def clean(s):
+    a,b=method(s,'public releasePlayer()V'); m=s[a:b]
+    m,n=re.subn(r'invoke-static \{\}, '+re.escape(W)+r'CookieJar\(\)V\s+(?:\.line \d+\s+)?invoke-static \{\}, '+re.escape(W)+r'Headers\(\)V\s+(?:\.line \d+\s+)?invoke-static \{\}, '+re.escape(W)+r'BasicToken\(\)V','invoke-static/range {p0 .. p0}, '+F+'->clean(Ljava/lang/Object;)V',m); assert n==1
+    return s[:a]+m+s[b:]
+edit('ui/Players/PlaybackFragment.smali',F+'->clean(',clean)

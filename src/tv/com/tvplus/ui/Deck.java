@@ -148,7 +148,14 @@ final class Deck extends FrameLayout {
     private MediaPlayer vlc() { Object o = get("mMediaPlayer"); return o instanceof MediaPlayer ? (MediaPlayer) o : null; }
 
     private boolean playing() { SimpleExoPlayer p = exo(); if (p != null) return p.getPlayWhenReady(); PlaybackBaseControlGlue<?> g = glue(); return g != null && g.isPlaying(); }
-    private long at() { PlaybackBaseControlGlue<?> g = glue(); return g == null ? 0 : Math.max(0, g.getCurrentPosition()); }
+    /** While a film waits for the net its player says 0. */
+    private long held;
+    private long at() {
+        PlaybackBaseControlGlue<?> g = glue();
+        long p = g == null ? 0 : Math.max(0, g.getCurrentPosition());
+        if (mend.note == null && !mend.busy) held = p;
+        return p == 0 && (mend.note != null || mend.busy) ? held : p;
+    }
     /** Length of what can be moved through, or 0. */
     private long length() {
         SimpleExoPlayer p = exo();

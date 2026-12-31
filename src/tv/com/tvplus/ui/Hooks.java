@@ -151,7 +151,7 @@ public final class Hooks {
             U.init(c);
             android.widget.TextView v = new android.widget.TextView(c);
             if (s != null && (s.toString().startsWith("Server was") || s.toString().startsWith("Nickname already"))) fresh = true;
-            v.setText(Fix.word(s));
+            v.setText(Fix.plainly(s));
             v.setTextColor(U.INK);
             v.setTypeface(U.T[1]);
             v.setTextSize(0, U.px(28));
