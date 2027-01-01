@@ -22,6 +22,7 @@ public final class Open extends Activity {
                     Intent i = new Intent(Open.this, com.example.idan.box.ui.MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION);
                     if (getIntent().getExtras() != null) i.putExtras(getIntent().getExtras());
                     startActivity(i);
+                    Preview.warm(getApplicationContext());
                     overridePendingTransition(0, 0);
                 }));
                 return true;

@@ -71,16 +71,20 @@ final class Card extends View implements Target {
         setMeasuredDimension(w, h);
     }
 
+    /** The picture on a card for this item, and how large it is asked for. */
+    static String url(M m) {
+        if (m.live || m.image == null || m.kind == M.ALL || m.kind == M.BTN || m.logo != null || m.icon != null) return null;
+        return m.kind == M.POSTER ? m.image.replace("/w185/", "/w342/") : m.kind == M.WIDE ? m.image.replace("/w185/", "/w500/") : m.image;
+    }
+    static int box(int kind) { return U.px(kind == M.POSTER ? 130 : 220); }
+
     void bind(M n) {
         if (n == null) return;
         boolean same = m != null && m.key.equals(n.key) && kind == n.kind;
         m = n;
         if (kind != n.kind) { kind = n.kind; requestLayout(); }
         setContentDescription(m.live ? m.name + ", " + m.title : m.title);
-        String url = m.live ? null : m.image;
-        if (kind == M.POSTER && url != null) url = url.replace("/w185/", "/w342/");
-        if (kind == M.WIDE && url != null) url = url.replace("/w185/", "/w500/");
-        if (kind == M.ALL || kind == M.BTN || m.logo != null || m.icon != null) url = null;
+        String url = url(m);
         if (m.live) {
             pic = Preview.frame(m.channel);
             loaded = null;
@@ -90,7 +94,7 @@ final class Card extends View implements Target {
             app = null;
             loaded = url;
             if (kind == M.APP) try { app = getContext().getPackageManager().getApplicationIcon(m.key.substring(1)); } catch (Throwable ignored) { }
-            else Img.into(getContext(), url, U.px(kind == M.POSTER ? 130 : 220), this);
+            else Img.into(getContext(), url, box(kind), this);
         }
         invalidate();
     }
@@ -109,6 +113,11 @@ final class Card extends View implements Target {
     @Override public void onPrepareLoad(Drawable d) { }
     @Override public boolean hasOverlappingRendering() { return false; }
 
+    /** The finger is down: the large picture of the page that opens in a moment starts now. */
+    @Override public boolean onTouchEvent(android.view.MotionEvent e) {
+        if (e.getAction() == android.view.MotionEvent.ACTION_DOWN && m != null && m.kind == M.POSTER && m.backdrop != null) Art.want(Stage.art(getContext(), m), x -> { });
+        return super.onTouchEvent(e);
+    }
     @Override protected void drawableStateChanged() {
         super.drawableStateChanged();
         float to = isPressed() ? 1 : 0;

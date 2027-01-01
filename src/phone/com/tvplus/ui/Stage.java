@@ -84,7 +84,7 @@ final class Stage extends FrameLayout implements Rows.Owner, Rail.Owner, Preview
         grid.setAdapter(rows);
         grid.addOnScrollListener(new RecyclerView.OnScrollListener() {
             @Override public void onScrolled(RecyclerView v, int x, int y) { place(); if (y != 0) preview.touched(); }
-            @Override public void onScrollStateChanged(RecyclerView v, int s) { if (s == RecyclerView.SCROLL_STATE_DRAGGING) { picked = -1; if (keys != null) keys.fold(); } if (s == RecyclerView.SCROLL_STATE_IDLE) { jumping = false; place(); } }
+            @Override public void onScrollStateChanged(RecyclerView v, int s) { if (s == RecyclerView.SCROLL_STATE_DRAGGING) { picked = -1; if (keys != null) keys.fold(); } if (s == RecyclerView.SCROLL_STATE_IDLE) { jumping = false; place(); calm(); } }
         });
         grid.addOnLayoutChangeListener((v, a1, b1, c1, d1, a2, b2, c2, d2) -> post(this::place));
         addView(grid, new LayoutParams(-1, -1));
@@ -331,6 +331,7 @@ final class Stage extends FrameLayout implements Rows.Owner, Rail.Owner, Preview
             if (watching()) live.refresh();
             if (keys != null) keys.results(rows.list);
             post(this::place);
+            calm();
         } catch (Throwable x) { Hooks.log(x); postDelayed(rebuild, 400); }
     }
 
@@ -360,7 +361,12 @@ final class Stage extends FrameLayout implements Rows.Owner, Rail.Owner, Preview
         if (watching() || !other && !hand) return;
         revealed = null;
         still.reveal(false);
-        still.bitmap(Preview.frame(m.channel));
+        still.show(Art.frame(m.channel));
+        // the channels to both sides are one swipe away
+        List<String> l = new ArrayList<>();
+        int n = channels.size();
+        for (int d : new int[]{1, -1, 2, -2, 3}) l.add(Art.frame(M.key(channels.get(((i + d) % n + n) % n))));
+        Art.ahead(l);
         if (awake) preview.focus((Video) m.item);
     }
     @Override public void tap() { if (now != null && now.live) watch((Video) now.item); }
@@ -370,18 +376,35 @@ final class Stage extends FrameLayout implements Rows.Owner, Rail.Owner, Preview
         if (hero != null) hero.set(m);
         head.invalidate();
         if (host.type != Host.DETAILS) return;
-        if (m.backdrop != null) still.url(m.backdrop);
-        else if (m.image != null && m.image.contains("image.tmdb.org")) still.url(m.image.replace("/w185/", "/w780/"));
-        else if (m.image != null) still.url(m.image);
+        String k = art(a, m);
+        if (k != null) still.show(k);
     }
+    /** The picture on top of the page of a film or a series. */
+    static String art(android.content.Context c, M m) { return m.live ? null : Art.url(c, m.backdrop != null ? m.backdrop : m.image0().contains("image.tmdb.org") ? m.image.replace("/w185/", "/w780/") : m.image); }
+
+    /** The films in sight have their large picture ready before one of them is opened. */
+    private final Runnable ready = this::ready;
+    private void ready() {
+        if (ended || watching() || !Art.free()) return;
+        List<String> l = new ArrayList<>();
+        for (int i = 0; i < grid.getChildCount(); i++) {
+            View v = grid.getChildAt(i);
+            if (v instanceof Card) big((Card) v, l);
+            else if (v instanceof Rows.Line && ((Rows.Line) v).grid != null) { RecyclerView g = ((Rows.Line) v).grid; for (int j = 0; j < g.getChildCount(); j++) big((Card) g.getChildAt(j), l); }
+        }
+        if (!l.isEmpty()) Art.ahead(l);
+    }
+    private static void big(Card c, List<String> l) { if (c.m != null && c.m.backdrop != null && l.size() < 14) l.add(art(c.getContext(), c.m)); }
+    void calm() { removeCallbacks(ready); postDelayed(ready, 500); }
 
     @Override public void frame(String key) {
+        Art.changed(Art.frame(key));
         for (int i = 0; i < grid.getChildCount(); i++) {
             View l = grid.getChildAt(i);
             if (l instanceof Card) frame((Card) l, key);
             else if (l instanceof Rows.Line && ((Rows.Line) l).grid != null) { RecyclerView g = ((Rows.Line) l).grid; for (int j = 0; j < g.getChildCount(); j++) frame((Card) g.getChildAt(j), key); }
         }
-        if (now != null && key.equals(now.channel) && revealed == null) still.bitmap(Preview.frame(key));
+        if (now != null && key.equals(now.channel) && revealed == null) still.renew(Art.frame(key));
         if (live != null) live.frame(key);
     }
     private static void frame(Card c, String key) { if (c.m != null && key.equals(c.m.channel)) c.frame(); }
@@ -415,7 +438,7 @@ final class Stage extends FrameLayout implements Rows.Owner, Rail.Owner, Preview
         still.animate().translationY(0).setDuration(280).setInterpolator(U.EASE).start();
         subs.setTranslationY(0);
         subs.setVisibility(VISIBLE);
-        if (!same) { revealed = null; still.reveal(false); still.bitmap(Preview.frame(M.key(v))); }
+        if (!same) { revealed = null; still.reveal(false); still.show(Art.frame(M.key(v))); }
         preview.play(v);
         remember(v);
         Hooks.bars(a, !lying());
@@ -442,7 +465,7 @@ final class Stage extends FrameLayout implements Rows.Owner, Rail.Owner, Preview
         revealed = null;
         still.reveal(false);
         // the picture of the card is upright; lying it would sit small in the corner
-        still.bitmap(lying() ? null : Preview.frame(M.key(v)));
+        still.show(lying() ? null : Art.frame(M.key(v)));
         preview.play(v, p);
         remember(v);
     }

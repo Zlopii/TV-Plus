@@ -85,14 +85,14 @@ jobs:
           v=v$(cat VERSION)
           if [ '${{ steps.original.outputs.newer }}' = true ]; then
             git config user.name 'github-actions[bot]'; git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-            git commit -am "Rebuild from original $(cat BASE)" && git push
+            git commit -am "Base version $(cat BASE)" && git push
           fi
           [ -z "$(git ls-remote --tags origin "$v")" ] || { echo "$v exists already"; exit 1; }
           gh release create "$v" build/TV-Plus-*.apk --target "$(git rev-parse HEAD)" --title "TV-Plus $(cat VERSION)" --latest --notes "$(python scripts/notes.py)"
       - name: Report a version that does not fit
         if: failure() && steps.original.outputs.newer == 'true'
         run: |
-          t="Original ${{ steps.original.outputs.version }} needs manual work"
+          t="Version ${{ steps.original.outputs.version }} needs manual work"
           log="Log: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
           n=$(gh issue list --state open --limit 100 --json number,title -q ".[] | select(.title==\"$t\") | .number" | head -1)
           # a server that is down for a moment must not cost a version: it is tried three times (scripts/skip.sh)
@@ -101,4 +101,4 @@ jobs:
       - name: Close the report once the version fits
         if: success() && steps.original.outputs.newer == 'true' && (github.event_name == 'schedule' || inputs.publish)
         run: |
-          gh issue list --state open --limit 100 --json number,title -q '.[] | select(.title|test("^Original [0-9.]+ needs manual work$")) | .number' | while read -r n; do gh issue close "$n" --comment "Published as TV-Plus $(cat VERSION)."; done
+          gh issue list --state open --limit 100 --json number,title -q '.[] | select(.title|test("^Version [0-9.]+ needs manual work$")) | .number' | while read -r n; do gh issue close "$n" --comment "Published as TV-Plus $(cat VERSION)."; done

@@ -462,10 +462,14 @@ public final class Fix {
         return false;
     }
 
+    /** The settings have been opened. */
+    public static void settings(Activity a) { try { Setup.open(a); } catch (Throwable e) { Hooks.log(e); } }
+
     /** BACK goes from the list of choices to the settings, not out of them. */
     @SuppressWarnings("deprecation")
     public static boolean back(Activity a) {
         try {
+            if (Setup.back(a)) return true;
             android.app.Fragment f = a.getFragmentManager().findFragmentById(R.id.settingsFragment);
             return f != null && f.getChildFragmentManager().popBackStackImmediate();
         } catch (Throwable e) { Hooks.log(e); return false; }

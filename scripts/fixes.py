@@ -101,6 +101,22 @@ def back(s):
 .end method
 '''%F
 may('ui/SettingsActivity',F+'->back(',back)
+def settings(s):
+    # our own page lies over the original's list, which stays underneath and does the work
+    assert 'onPostCreate(' not in s
+    return s.rstrip()+"""
+
+.method protected onPostCreate(Landroid/os/Bundle;)V
+    .locals 0
+
+    invoke-super {p0, p1}, Landroid/app/Activity;->onPostCreate(Landroid/os/Bundle;)V
+
+    invoke-static {p0}, %s->settings(Landroid/app/Activity;)V
+
+    return-void
+.end method
+"""%F
+may('ui/SettingsActivity',F+'->settings(',settings)
 may('Tasks/LiveTv/Channel9AsyncTask',F+'->nap(',lambda s:s.replace('Landroid/os/SystemClock;->sleep(J)V',F+'->nap(J)V'))
 
 # ---- nothing here records: no microphone question, and the old sound bars that listened stay off. Files: only one question, and none from Android 11 on ----

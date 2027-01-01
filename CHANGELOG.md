@@ -1,5 +1,14 @@
 # Changes
 
+## 2.3.0
+
+**New**
+- The settings are a part of the app now, on the television and on the phone: a few clear sections instead of one long system list.
+- Personalization, in the settings: choose which sections appear on Home and in the menu, for example only live TV and films.
+
+**Changed**
+- The background pictures are there at once. What the next key press can reach is loaded ahead of time, and the live pictures of the last visit are shown until new ones arrive.
+
 ## 2.2.0
 
 Channels and sources brought up to date.

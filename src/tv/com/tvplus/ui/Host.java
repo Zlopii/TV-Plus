@@ -143,6 +143,7 @@ final class Host {
         ObjectAdapter all = rows();
         if (all == null) return out;
         Map<String, Integer> seen = new HashMap<>();
+        if (type == HOME) Prefs.HOME.clear();
         for (int i = 0; i < all.size(); i++) {
             Object o = all.get(i);
             if (o instanceof DetailsOverviewRow) {
@@ -164,20 +165,26 @@ final class Host {
             if (type == HOME) {
                 kind = M.SOURCE;
                 icon = "list";
-                if (is(name, R.string.CHANNELS_CATEGORY)) { kind = M.LIVE; icon = "tv"; learn(l); }
-                else if (is(name, R.string.CHANNELS_EXTRA)) { kind = M.LIVE; icon = "plus"; learn(l); }
-                else if (is(name, R.string.CHANNELS_RADIO_CATEGORY)) { kind = M.RADIO; icon = "radio"; learn(l); }
-                else if (is(name, R.string.CHANNELS_VOD_CATEGORY)) icon = "vod";
-                else if (is(name, R.string.IPTV)) icon = "list";
-                else if (is(name, R.string.TELEGRAM_MEDIA)) icon = "tg";
-                else if (is(name, R.string.CHANNELS_MUSIC_CATEGORY)) icon = "mic";
-                else if (is(name, R.string.EXTERNAL_APPLICATIONS_CATEGORY)) { kind = M.APP; icon = "apps"; }
-                else if (is(name, R.string.FAVORITE_CATEGORY)) { kind = M.WIDE; icon = "fav"; }
-                else if (is(name, R.string.MOVIES)) { icon = "film"; kind = M.POSTER; add(l, 37); }
-                else if (is(name, R.string.TVSHOWS)) { icon = "series"; kind = M.POSTER; add(l, 38); }
-                else if (is(name, R.string.KIDS)) { icon = "kids"; kind = M.POSTER; add(l, 371); add(l, 381); }
-                else if (is(name, R.string.SETTINGS_ITEM)) { kind = M.SET; icon = "set"; }
+                String part = name;   // its name in the settings; the original's name for a section may change with the language
+                if (is(name, R.string.CHANNELS_CATEGORY)) { part = "live"; kind = M.LIVE; icon = "tv"; learn(l); }
+                else if (is(name, R.string.CHANNELS_EXTRA)) { part = "extra"; kind = M.LIVE; icon = "plus"; learn(l); }
+                else if (is(name, R.string.CHANNELS_RADIO_CATEGORY)) { part = "radio"; kind = M.RADIO; icon = "radio"; learn(l); }
+                else if (is(name, R.string.CHANNELS_VOD_CATEGORY)) { part = "vod"; icon = "vod"; }
+                else if (is(name, R.string.IPTV)) { part = "iptv"; icon = "list"; }
+                else if (is(name, R.string.TELEGRAM_MEDIA)) { part = "telegram"; icon = "tg"; }
+                else if (is(name, R.string.CHANNELS_MUSIC_CATEGORY)) { part = "music"; icon = "mic"; }
+                else if (is(name, R.string.EXTERNAL_APPLICATIONS_CATEGORY)) { part = "apps"; kind = M.APP; icon = "apps"; }
+                else if (is(name, R.string.FAVORITE_CATEGORY)) { part = "fav"; kind = M.WIDE; icon = "fav"; }
+                else if (is(name, R.string.MOVIES)) { part = "films"; icon = "film"; kind = M.POSTER; add(l, 37); }
+                else if (is(name, R.string.TVSHOWS)) { part = "series"; icon = "series"; kind = M.POSTER; add(l, 38); }
+                else if (is(name, R.string.KIDS)) { part = "kids"; icon = "kids"; kind = M.POSTER; add(l, 371); add(l, 381); }
+                else if (is(name, R.string.SETTINGS_ITEM)) { part = "set"; kind = M.SET; icon = "set"; }
                 if (l.isEmpty()) continue;
+                // the settings stay, or nobody could bring the rest back; the apps have a switch of the original's
+                if (kind != M.SET) {
+                    if (kind != M.APP) Prefs.HOME.add(new String[]{part, name, icon});
+                    if (Prefs.hidden(part)) continue;
+                }
             } else {
                 if (type == SEARCH && l.isEmpty()) continue;
                 Object first = l.isEmpty() ? null : l.get(0);

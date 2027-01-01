@@ -50,6 +50,13 @@ final class Card extends View implements Target {
         }
     }
 
+    /** The picture on a card for this item, and how large it is asked for. */
+    static String url(M m) {
+        if (m.live || m.image == null || m.kind == M.ALL || m.logo != null || m.icon != null) return null;
+        return m.kind == M.POSTER ? m.image.replace("/w185/", "/w342/") : m.kind == M.WIDE ? m.image.replace("/w185/", "/w500/") : m.image;
+    }
+    static int box(int kind) { return U.px(kind == M.POSTER ? 400 : 440); }
+
     void bind(M n) {
         boolean same = m != null && m.key.equals(n.key) && kind == n.kind;
         m = n;
@@ -60,10 +67,7 @@ final class Card extends View implements Target {
             requestLayout();
         }
         setContentDescription(m.live ? m.name + ", " + m.title : m.title);
-        String url = m.live ? null : m.image;
-        if (kind == M.POSTER && url != null) url = url.replace("/w185/", "/w342/");
-        if (kind == M.WIDE && url != null) url = url.replace("/w185/", "/w500/");
-        if (kind == M.ALL || m.logo != null || m.icon != null) url = null;
+        String url = url(m);
         if (m.live) {
             pic = Preview.frame(m.channel);
             loaded = null;
@@ -73,7 +77,7 @@ final class Card extends View implements Target {
             app = null;
             loaded = url;
             if (kind == M.APP) try { app = getContext().getPackageManager().getApplicationIcon(m.key.substring(1)); } catch (Throwable ignored) { }
-            else Img.into(getContext(), url, U.px(kind == M.POSTER ? 400 : 440), this);
+            else Img.into(getContext(), url, box(kind), this);
         }
         invalidate();
     }

@@ -233,7 +233,7 @@ final class Stage extends FrameLayout implements Rows.Owner, Rail.Owner, Preview
             else if (in && !rail.open && !watching()) post(() -> { if (!hasFocus()) grid.requestFocus(); });
             if (host.type == Host.LIST && !pressed) post(() -> { if (!pressed && grid.getSelectedPosition() > 0) grid.setSelectedPosition(0); });
             if (watching()) live.refresh();
-            else if (now != null && !rail.open) post(() -> { View v = findFocus(); if (v instanceof Card && ((Card) v).m != null) show(((Card) v).m, line(v)); });
+            else if (now != null && !rail.open) post(() -> { View v = findFocus(); if (v instanceof Card && ((Card) v).m != null) { show(((Card) v).m, line(v)); rail.follow(rows.list.indexOf(line(v))); } });
             if (keys != null) keys.results(rows.list);
         } catch (Throwable x) { Hooks.log(x); postDelayed(rebuild, 400); }
     }
@@ -277,16 +277,20 @@ final class Stage extends FrameLayout implements Rows.Owner, Rail.Owner, Preview
             out.setAlpha(0);
             in.setAlpha(0);
             in.setTranslationX(shift + (U.rtl ? -1 : 1) * U.px(26));
-            in.animate().alpha(1).translationX(shift).setDuration(340).setInterpolator(U.EASE).start();
+            in.animate().alpha(1).translationX(shift).setDuration(220).setInterpolator(U.EASE).start();
         }
         now = m;
         picture(m);
     }
 
+    private long moved;
     private void picture(M m) {
         if (watching()) return;
         removeCallbacks(pic);
-        postDelayed(pic, 340);
+        // at once; only while a key is held down the picture waits until the cards stand still
+        long t = SystemClock.uptimeMillis();
+        if (t - moved < 180) postDelayed(pic, 180); else pic.run();
+        moved = t;
         Video v = m.live && m.item instanceof Video && host.type == Host.HOME ? (Video) m.item : null;
         if (revealed != null && !revealed.equals(m.channel)) { revealed = null; back.reveal(false); }
         preview.focus(v);
@@ -294,17 +298,62 @@ final class Stage extends FrameLayout implements Rows.Owner, Rail.Owner, Preview
     private final Runnable pic = () -> {
         M m = now;
         if (m == null || watching()) return;
-        if (m.live || m.channel != null) back.bitmap(Preview.frame(m.channel));
-        else if (host.art(m) != null) back.url(host.art(m));
-        else if (m.backdrop != null) back.url(m.backdrop);
-        else if ((m.kind == M.WIDE || m.kind == M.POSTER) && !m.image0().contains("image.tmdb.org") && m.image != null && m.image.startsWith("http")) back.url(m.image);
-        else if (m.image != null && m.image.contains("image.tmdb.org")) back.url(m.image.replace("/w185/", "/w780/"));
-        else if (m.kind != M.BTN) back.bitmap(null);
+        String k = art(m);
+        if (k != null || m.kind != M.BTN) back.show(k);
+        removeCallbacks(this.ready);
+        postDelayed(this.ready, 220);
     };
+    /** The name of the picture behind an item (see Art). */
+    private String art(M m) {
+        if (m.live || m.channel != null) return Art.frame(m.channel);
+        String u = host.art(m);
+        if (u == null) u = m.backdrop;
+        if (u == null && (m.kind == M.WIDE || m.kind == M.POSTER) && !m.image0().contains("image.tmdb.org") && m.image0().startsWith("http")) u = m.image;
+        if (u == null && m.image0().contains("image.tmdb.org")) u = m.image.replace("/w185/", "/w780/");
+        return Art.url(a, u);
+    }
+
+    /** What the next few key presses can reach is made ready: to both sides, then the rows below and above, where each of them stands. */
+    private final Runnable ready = this::ready;
+    private void ready() {
+        if (ended || rows.list.isEmpty() || watching()) return;
+        int i = Math.max(0, Math.min(grid.getSelectedPosition(), rows.list.size() - 1));
+        List<String> l = new ArrayList<>();
+        int p = rows.list.get(i).pos;
+        for (int[] x : new int[][]{{0, 1}, {0, -1}, {1, 0}, {-1, 0}, {0, 2}, {0, -2}, {2, 0}, {0, 3}, {1, 1}, {-1, 1}, {0, 4}, {3, 0}, {1, 2}}) {
+            int r = i + x[0];
+            if (r < 0 || r >= rows.list.size()) continue;
+            String[] s = known(rows.list.get(r), (x[0] == 0 ? p : rows.list.get(r).pos) + x[1]);
+            if (s != null) l.add(s[0]);
+        }
+        Art.ahead(l);
+        // and the pictures on the cards that come into sight next
+        for (int r = i; r < Math.min(i + 4, rows.list.size()); r++) {
+            Rows.R o = rows.list.get(r);
+            for (int n = Math.max(0, o.pos) + (r == i ? 5 : 0), e = n + (r == i ? 5 : 7); n < e; n++) {
+                String[] s = known(o, n);
+                if (s != null && s[1] != null && cards.add(s[1])) Img.ahead(a, s[1], Integer.parseInt(s[2]));
+            }
+        }
+    }
+    /** Background, picture of the card and its size: worked out once for every item. */
+    private final Map<Object, String[]> known = new IdentityHashMap<>();
+    private final Set<String> cards = new HashSet<>();
+    private String[] known(Rows.R r, int i) {
+        if (i < 0 || i >= r.cards.items.size()) return null;
+        Object o = r.cards.items.get(i);
+        String[] s = known.get(o);
+        if (s != null) return s;
+        M m = r.cards.model(i);
+        s = new String[]{art(m), Card.url(m), String.valueOf(Card.box(m.kind))};
+        if (m.kind != M.ALL) known.put(o, s);
+        return s;
+    }
 
     // ---- live pictures ----------------------------------------------------
 
     @Override public void frame(String key) {
+        Art.changed(Art.frame(key));
         for (int i = 0; i < grid.getChildCount(); i++) {
             View l = grid.getChildAt(i);
             if (l instanceof Rows.Line) {
@@ -315,7 +364,7 @@ final class Stage extends FrameLayout implements Rows.Owner, Rail.Owner, Preview
                 }
             }
         }
-        if (now != null && key.equals(now.channel) && revealed == null) back.bitmap(Preview.frame(key));
+        if (now != null && key.equals(now.channel) && revealed == null) back.renew(Art.frame(key));
     }
 
     @Override public void live(String key, boolean on) {
@@ -375,7 +424,7 @@ final class Stage extends FrameLayout implements Rows.Owner, Rail.Owner, Preview
     @Override public void find() { host.search(); }
     @Override public void zap(Video v) {
         revealed = null;
-        back.bitmap(Preview.frame(M.key(v)));
+        back.show(Art.frame(M.key(v)));
         back.reveal(false);
         preview.play(v);
     }
@@ -407,7 +456,7 @@ final class Stage extends FrameLayout implements Rows.Owner, Rail.Owner, Preview
         super.onWindowVisibilityChanged(v);
         if (live == null) return;
         if (v != VISIBLE) { if (!asleep) { asleep = watching(); left = asleep ? preview.place() : null; } preview.halt(); revealed = null; back.reveal(false); }
-        else if (asleep) { asleep = false; if (watching()) { back.bitmap(Preview.frame(M.key(live.current()))); preview.play(live.current(), left); } left = null; }
+        else if (asleep) { asleep = false; if (watching()) { back.show(Art.frame(M.key(live.current()))); preview.play(live.current(), left); } left = null; }
     }
     private boolean asleep;
     private Preview.Place left;

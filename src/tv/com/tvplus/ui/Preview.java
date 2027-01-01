@@ -53,6 +53,8 @@ final class Preview {
 
     private static final String MARK = "tvpv:";
     private static final long FRESH = 10 * 60_000;
+    /** Older than this a picture says nothing about a channel any more. Until then it stands in for the new one that is on its way. */
+    private static final long OLD = 3 * 24 * 3600_000L;
     private static final LruCache<String, Bitmap> MEM = new LruCache<String, Bitmap>(20 << 20) {
         @Override protected int sizeOf(String k, Bitmap b) { return b.getByteCount(); }
     };
@@ -90,8 +92,7 @@ final class Preview {
         Bitmap b = MEM.get(k);
         if (b == null) {
             File f = file(k);
-            // a frame from yesterday says nothing about now
-            if (f.exists() && System.currentTimeMillis() - f.lastModified() < 6 * 3600_000L) {
+            if (f.exists() && System.currentTimeMillis() - f.lastModified() < OLD) {
                 BitmapFactory.Options o = new BitmapFactory.Options();
                 o.inPreferredConfig = Bitmap.Config.RGB_565;
                 b = BitmapFactory.decodeFile(f.getPath(), o);
@@ -99,6 +100,23 @@ final class Preview {
             }
         }
         return b;
+    }
+
+    /** All pictures of the last days come into memory while the opening screen is up; reading one takes longer than drawing it. */
+    private static boolean warm;
+    static void warm(Context c) {
+        if (warm) return;
+        warm = true;
+        if (U.app == null) U.app = c;
+        Thread t = new Thread(() -> {
+            try {
+                File[] l = new File(U.app.getCacheDir(), "live").listFiles();
+                if (l == null) return;
+                Arrays.sort(l, (p, q) -> Long.compare(q.lastModified(), p.lastModified()));
+                for (int i = 0; i < Math.min(40, l.length); i++) if (l[i].getName().endsWith(".jpg")) frame(l[i].getName().replace(".jpg", ""));
+            } catch (Throwable e) { Hooks.log(e); }
+        }, "frames");
+        t.start();
     }
 
     private static boolean black(Bitmap b) {
@@ -163,7 +181,7 @@ final class Preview {
         h.removeCallbacks(goLive);
         soon = false;
         if (main.cur != null && (v == null || !M.key(v).equals(main.key))) main.close();
-        if (v != null) { soon = true; h.postDelayed(goLive, 700); }
+        if (v != null) { soon = true; h.postDelayed(goLive, 450); }
     }
 
     private final Runnable goLive = new Runnable() {

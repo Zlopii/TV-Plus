@@ -3,17 +3,14 @@ package com.tvplus.ui;
 import android.animation.ValueAnimator;
 import android.content.Context;
 import android.graphics.*;
-import android.graphics.drawable.Drawable;
 import android.view.View;
-import com.squareup.picasso.Picasso;
-import com.squareup.picasso.Target;
 
 /** The picture on top of a page, running out into the background; opens up for the live picture behind it. */
-final class Still extends View implements Target {
+final class Still extends View {
     private Bitmap a, b;
     private float f = 1, see, open;
     private ValueAnimator an, sv, cv;
-    private String url;
+    private String key;
     private final Paint p = new Paint(Paint.FILTER_BITMAP_FLAG), q = new Paint();
     private Shader down, up, side;
     /** Where the picture is, inside this view. */
@@ -21,22 +18,26 @@ final class Still extends View implements Target {
     Still(Context c) { super(c); }
     @Override public boolean hasOverlappingRendering() { return false; }
 
-    void url(String u) {
-        if (u != null && u.equals(url)) return;
-        url = u;
-        Picasso.get().cancelRequest(this);
-        if (Img.req(getContext(), u) == null) show(null); else Img.backdrop(getContext(), u, this);
+    /** The picture with this name (see Art); null for none. */
+    void show(String k) {
+        if (k == null ? key == null : k.equals(key)) return;
+        key = k;
+        if (k == null) { put(null); return; }
+        Art.want(k, x -> { if (k.equals(key)) put(x == null ? null : x.raw); });
     }
-    void bitmap(Bitmap x) { url = null; Picasso.get().cancelRequest(this); show(x); }
+    /** The same name stands for a newer picture now. */
+    void renew(String k) { if (k != null && k.equals(key)) { key = null; show(k); } }
     Bitmap now() { return b; }
 
-    private void show(Bitmap x) {
+    private void put(Bitmap x) {
         if (x == b) return;
-        a = b; b = x;
+        if (f >= .5f) a = b;
+        b = x;
         if (an != null) an.cancel();
         an = ValueAnimator.ofFloat(0, 1);
-        an.setDuration(320);
+        an.setDuration(200);
         an.addUpdateListener(v -> { f = (float) v.getAnimatedValue(); if (f >= 1) a = null; invalidate(); });
+        f = 0;
         an.start();
     }
     void reveal(boolean on) {
@@ -53,10 +54,6 @@ final class Still extends View implements Target {
         cv.addUpdateListener(v -> { open = (float) v.getAnimatedValue(); invalidate(); });
         cv.start();
     }
-
-    @Override public void onBitmapLoaded(Bitmap x, Picasso.LoadedFrom l) { show(x); }
-    @Override public void onBitmapFailed(Exception e, Drawable d) { show(null); }
-    @Override public void onPrepareLoad(Drawable d) { }
 
     void place(RectF r) {
         if (box.equals(r)) return;

@@ -12,10 +12,10 @@ final class Img {
     static void setup(Context c) {
         if (memory != null) return;
         Fix.lanes();
-        memory = new com.squareup.picasso.LruCache(U.PHONE ? 12 << 20 : 20 << 20);
+        memory = new com.squareup.picasso.LruCache(U.PHONE ? 16 << 20 : 28 << 20);
         try { Picasso.setSingletonInstance(new Picasso.Builder(c).memoryCache(memory).build()); } catch (IllegalStateException already) { return; }
         c.registerComponentCallbacks(new android.content.ComponentCallbacks2() {
-            @Override public void onTrimMemory(int level) { if (level >= TRIM_MEMORY_RUNNING_LOW) { memory.clear(); Preview.forget(); } }
+            @Override public void onTrimMemory(int level) { if (level >= TRIM_MEMORY_RUNNING_LOW) { memory.clear(); Preview.forget(); Art.forget(); } }
             @Override public void onLowMemory() { onTrimMemory(TRIM_MEMORY_COMPLETE); }
             @Override public void onConfigurationChanged(android.content.res.Configuration n) { }
         });
@@ -38,8 +38,10 @@ final class Img {
         if (r != null) r.resize(box, box).centerInside().onlyScaleDown().into(t);
     }
 
-    static void backdrop(Context c, String u, Target t) {
+    /** The picture of a card that is not on the screen yet, in the size the card will ask for. */
+    static void ahead(Context c, String u, int box) {
+        if (u == null || !u.startsWith("http")) return;
         RequestCreator r = req(c, u);
-        if (r != null) r.config(Bitmap.Config.RGB_565).resize(1280, 1280).centerInside().onlyScaleDown().into(t);
+        if (r != null) r.resize(box, box).centerInside().onlyScaleDown().priority(Picasso.Priority.LOW).fetch();
     }
 }
