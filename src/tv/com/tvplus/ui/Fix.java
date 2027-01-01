@@ -49,12 +49,15 @@ public final class Fix {
     private static final Map<String, List<EpgItemDto>> GUIDE = new HashMap<>();
     private static String plain(String s) { return s.substring(s.indexOf('/') + 1).toLowerCase(Locale.US).replaceAll("[^a-z0-9]|hd", ""); }
 
+    /** The day's guide. Kept apart: the original may put an old one, in another form, in its own place for a day after an update. */
+    static volatile com.google.gson.JsonObject day;
     private static long tried;
     private static boolean fetching;
     /** The guide of the day is one small file. The original still has its address, but no longer gets it by itself. */
     static synchronized void guide(Context c) {
         long now = SystemClock.elapsedRealtime();
-        boolean there = EPG_Utils.getEpgJson() != null;
+        boolean there = day != null;
+        if (there && EPG_Utils.getEpgJson() != day) EPG_Utils.setEpgJson(day);
         if (fetching || tried > 0 && now - tried < (there ? 3 * 3600_000L : 30_000)) return;
         fetching = true;
         tried = now;
@@ -63,7 +66,7 @@ public final class Fix {
             try {
                 boolean old = System.currentTimeMillis() - f.lastModified() > 3 * 3600_000L;
                 if (!there && f.length() > 0 && System.currentTimeMillis() - f.lastModified() < 30 * 3600_000L) unpack(f);
-                if (!old && EPG_Utils.getEpgJson() != null) return;
+                if (!old && day != null) return;
                 java.net.HttpURLConnection h = (java.net.HttpURLConnection) new java.net.URL(Utils.getEpgUrl()).openConnection();
                 h.setConnectTimeout(10000);
                 h.setReadTimeout(15000);
@@ -80,7 +83,8 @@ public final class Fix {
     private static void unpack(java.io.File f) throws Exception {
         try (java.util.zip.ZipInputStream z = new java.util.zip.ZipInputStream(new java.io.BufferedInputStream(new java.io.FileInputStream(f)))) {
             if (z.getNextEntry() == null) throw new java.io.IOException("guide: empty");
-            EPG_Utils.setEpgJson(com.google.gson.JsonParser.parseReader(new java.io.InputStreamReader(z, "UTF-8")));
+            day = com.google.gson.JsonParser.parseReader(new java.io.InputStreamReader(z, "UTF-8")).getAsJsonObject();
+            EPG_Utils.setEpgJson(day);
         }
     }
 
@@ -88,15 +92,18 @@ public final class Fix {
     public static synchronized List<EpgItemDto> guide(List<EpgItemDto> has, String channel) {
         if (channel == null) return has;
         try {
-            com.google.gson.JsonElement j = EPG_Utils.getEpgJson();
-            if (j == null || !j.isJsonObject()) return has;
+            com.google.gson.JsonObject j = day;
+            if (j == null) return has;
             if (j != read) { GUIDE.clear(); read = j; }
             String k = plain(channel);
             List<EpgItemDto> l = GUIDE.get(k);
             if (l == null) {
                 String want = k.equals("kan11") ? "kan" : k.equals("channel16") ? "rw16" : k;
                 l = new ArrayList<>();
-                for (String s : j.getAsJsonObject().keySet()) if (plain(s).equals(want)) { l = EPG_Utils.getEpgForChannel(s); break; }
+                for (String s : j.keySet()) if (plain(s).equals(want)) {
+                    for (EpgItemDto e : new com.google.gson.Gson().fromJson(j.get(s), EpgItemDto[].class)) if (e != null && e.start > 0 && e.end > e.start) l.add(e);
+                    break;
+                }
                 GUIDE.put(k, l);
             }
             if (l.isEmpty()) return has;
@@ -109,6 +116,9 @@ public final class Fix {
             return both;
         } catch (Throwable e) { Hooks.log(e); return has; }
     }
+    /** The title is about to become the programme's: this is the last moment the channel's own name is there. */
+    public static void named(Video v) { if (v != null) try { M.learn(Collections.singletonList(v)); } catch (Throwable e) { Hooks.log(e); } }
+
     /** Everything known about a channel's day. */
     static List<EpgItemDto> guide(Video v) {
         List<EpgItemDto> l = v.epgList;

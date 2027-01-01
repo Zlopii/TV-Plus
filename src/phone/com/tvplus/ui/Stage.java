@@ -471,7 +471,7 @@ final class Stage extends FrameLayout implements Rows.Owner, Rail.Owner, Preview
 
     // ---- life of the page -------------------------------------------------
 
-    private final Runnable minute = new Runnable() { @Override public void run() { if (ended) return; if (getWindowVisibility() == VISIBLE && host.next()) { heroKey = ""; later(); } postDelayed(this, com.example.idan.box.EPG.EPG_Utils.getEpgJson() == null ? 3000 : 30000); } };
+    private final Runnable minute = new Runnable() { @Override public void run() { if (ended) return; if (getWindowVisibility() == VISIBLE && host.next()) { heroKey = ""; later(); } postDelayed(this, Fix.day == null ? 3000 : 30000); } };
     private boolean asleep;
     /** Place on Home while it is made anew. */
     private static int keep;

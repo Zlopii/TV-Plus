@@ -123,6 +123,7 @@ def guide(s):
         lambda x:x.group(1)+x.group(2)+'\n\n    invoke-static {%s, %s}, '%(x.group(2),x.group(3))+F+'->guide(Ljava/util/List;Ljava/lang/String;)Ljava/util/List;\n\n    move-result-object '+x.group(3)+'\n',m)
     return s[:a]+m+s[b:]
 may('EPG/EPG_Utils',F+'->guide(',guide)
+may('EPG/EPG_Utils',F+'->named(',lambda s:head(s,'public static setEpgToChannel('+I+'model/Video;)'+I+'model/Video;','    invoke-static {p0}, '+F+'->named('+I+'model/Video;)V\n'))
 
 # the web sources stand in line four at a time, and one that hangs holds up the whole search: all at once, and a limit to the waiting
 def ask_all(s):

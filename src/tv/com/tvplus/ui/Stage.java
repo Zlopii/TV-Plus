@@ -178,7 +178,7 @@ final class Stage extends FrameLayout implements Rows.Owner, Rail.Owner, Preview
         }
     };
     private void again() { a.startActivity(a.getIntent().addFlags(android.content.Intent.FLAG_ACTIVITY_NO_ANIMATION)); a.finish(); a.overridePendingTransition(0, 0); }
-    private final Runnable minute = new Runnable() { @Override public void run() { if (ended) return; if (getWindowVisibility() == VISIBLE && host.next()) later(); postDelayed(this, com.example.idan.box.EPG.EPG_Utils.getEpgJson() == null ? 3000 : 30000); } };
+    private final Runnable minute = new Runnable() { @Override public void run() { if (ended) return; if (getWindowVisibility() == VISIBLE && host.next()) later(); postDelayed(this, Fix.day == null ? 3000 : 30000); } };
 
     private void blank(String s) {
         M m = new M();
