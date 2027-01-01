@@ -1,4 +1,5 @@
 #!/bin/bash
+# TV-Plus · Built by Zlopii
 # Installs the phone and the TV app on the running emulator and lets each start; any crash fails the build.
 set -e
 for k in phone tv; do

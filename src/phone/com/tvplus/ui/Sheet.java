@@ -1,3 +1,4 @@
+// TV-Plus · Built by Zlopii
 package com.tvplus.ui;
 
 import android.animation.ValueAnimator;
@@ -14,6 +15,8 @@ final class Sheet extends FrameLayout {
     static final class Item {
         final String text, sub; final boolean on; final Runnable act;
         boolean can, gone;
+        /** Leads somewhere else: what is on now keeps its tick, and the list stays. */
+        boolean stay;
         Item(String t, String s, boolean o, Runnable a) { text = t; sub = s; on = o; act = a; }
         Item(String t, String s, boolean o, Runnable a, boolean c, boolean g) { this(t, s, o, a); can = c; gone = g; }
     }
@@ -33,7 +36,7 @@ final class Sheet extends FrameLayout {
                 @Override public ViewHolder onCreateViewHolder(ViewGroup p, int t) {
                     One v = new One(p.getContext());
                     ViewHolder h = new ViewHolder(v) { };
-                    v.setOnClickListener(x -> { int i = h.getAdapterPosition(); if (i < 0 || l.get(i).act == null) return; l.get(i).act.run(); pick(i); if (after != null) after.run(); });
+                    v.setOnClickListener(x -> { int i = h.getAdapterPosition(); if (i < 0 || l.get(i).act == null) return; l.get(i).act.run(); if (l.get(i).stay) return; pick(i); if (after != null) after.run(); });
                     return h;
                 }
                 @Override public void onBindViewHolder(ViewHolder h, int i) { ((One) h.itemView).set(l.get(i)); }
@@ -44,9 +47,21 @@ final class Sheet extends FrameLayout {
             getAdapter().notifyDataSetChanged();
             if (jump) for (int i = 0; i < x.size(); i++) if (x.get(i).on) ((LinearLayoutManager) getLayoutManager()).scrollToPositionWithOffset(i, U.px(70));
         }
+        /** More has arrived, above or below: what is in sight stays where it is. */
+        void swap(List<Item> x) {
+            if (getScrollState() != 0) { postDelayed(() -> swap(x), 400); return; }
+            LinearLayoutManager m = (LinearLayoutManager) getLayoutManager();
+            int p = m.findFirstVisibleItemPosition(), to = -1;
+            if (p < 0 || p >= l.size()) { set(x, true); return; }
+            Item was = l.get(p);
+            int y = m.findViewByPosition(p) == null ? 0 : m.findViewByPosition(p).getTop() - getPaddingTop();
+            for (int i = 0; i < x.size() && to < 0; i++) if (x.get(i).text.equals(was.text) && x.get(i).sub.replace("  ·  VOD", "").equals(was.sub.replace("  ·  VOD", ""))) to = i;
+            set(x, false);
+            if (to >= 0 && to != p) m.scrollToPositionWithOffset(to, y);
+        }
         private void pick(int s) {
             List<Item> x = new ArrayList<>();
-            for (int i = 0; i < l.size(); i++) x.add(new Item(l.get(i).text, l.get(i).sub, i == s, l.get(i).act, l.get(i).can, l.get(i).gone));
+            for (int i = 0; i < l.size(); i++) { Item y = new Item(l.get(i).text, l.get(i).sub, i == s, l.get(i).act, l.get(i).can, l.get(i).gone); y.stay = l.get(i).stay; x.add(y); }
             set(x, false);
         }
     }
@@ -131,6 +146,7 @@ final class Sheet extends FrameLayout {
         run(1, 260);
         post(() -> run(1, 260));
     }
+    void swap(List<Item> l) { if (open) lines.swap(l); }
     void close() { if (!open) return; open = false; run(0, 200); }
 
     private void run(float to, int ms) {

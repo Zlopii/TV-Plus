@@ -1,3 +1,4 @@
+// TV-Plus · Built by Zlopii
 package com.tvplus.ui;
 
 import android.animation.ValueAnimator;
@@ -19,7 +20,6 @@ import androidx.media3.exoplayer.*;
 import androidx.media3.common.TrackGroup;
 import androidx.media3.exoplayer.source.TrackGroupArray;
 import androidx.media3.exoplayer.trackselection.*;
-import java.text.SimpleDateFormat;
 import java.util.*;
 
 /** What lies over a channel in full screen: programme, channels, sound and subtitles. Nothing at all while watching. */
@@ -234,7 +234,7 @@ final class Live extends FrameLayout {
     private List<EpgItemDto> epg() {
         return Fix.guide(current());
     }
-    private static String hm(long ms) { return new SimpleDateFormat("HH:mm", Locale.US).format(new Date(ms)); }
+    private static String hm(long ms) { return Clock.at(ms); }
     private static String ago(long ms) {
         long m = Math.round(ms / 60000f);
         if (ms < 60000) return U.t(ms / 1000 + " s behind", ms / 1000 + " שנ' אחרי השידור החי");
@@ -272,25 +272,27 @@ final class Live extends FrameLayout {
         return l;
     }
 
+    /** What the schedule shows of a channel; asks again when more of it has arrived. */
     private List<Panel.Item> guide() {
         List<Panel.Item> l = new ArrayList<>();
-        long[] s = pre.span();
-        long now = System.currentTimeMillis() / 1000, here = s == null || s[1] - s[2] < 15000 ? now : s[2] / 1000;
-        SimpleDateFormat f = new SimpleDateFormat("HH:mm", Locale.US), d = new SimpleDateFormat("EEEE", U.he ? new Locale("iw") : Locale.ENGLISH);
-        String today = d.format(new Date());
-        for (EpgItemDto x : epg()) {
-            long a = Math.min(x.start, x.end), b = Math.max(x.start, x.end);
-            if (b <= now && (s == null || b < s[0] / 1000 - 6 * 3600)) continue;
-            // what already ran can be watched as far as the station still keeps it
-            boolean can = s != null && a < now && b > s[0] / 1000 + 60, cut = can && a < s[0] / 1000;
-            final long to = a * 1000;
-            String day = d.format(new Date(a * 1000));
-            l.add(new Panel.Item(M.clean(x.name), (day.equals(today) ? "" : day + "  ") + U.span(f.format(new Date(a * 1000)), f.format(new Date(b * 1000))) + (cut ? U.t("  ·  from ", "  ·  זמין מ-") + hm(s[0]) : ""), a <= here && here < b,
-                    can ? () -> { goal = -1; removeCallbacks(land); pre.seek(to); if (!pre.playing()) pre.toggle(); mode(INFO); info.invalidate(); } : () -> Hooks.toast(getContext(), a > now ? U.t("Begins at ", "מתחיל ב-") + hm(a * 1000) : a <= now && b > now ? U.t("On now", "משודר עכשיו") : U.t("The station no longer keeps this programme", "התוכנית כבר לא זמינה לצפייה חוזרת"), 0).show(), can, b <= now && !can));
-            if (l.size() > 80) break;
+        final Video v = current();
+        for (Past.E e : Past.lines(v, pre.span(), more)) {
+            final long to = e.from * 1000;
+            Runnable act = e.can ? () -> { goal = -1; removeCallbacks(land); pre.seek(to); if (!pre.playing()) pre.toggle(); mode(INFO); info.invalidate(); }
+                    : e.vod ? () -> Past.play((androidx.fragment.app.FragmentActivity) getContext(), v, e)
+                    : () -> Hooks.toast(getContext(), to > System.currentTimeMillis() ? U.t("Begins at ", "מתחיל ב-") + hm(to) : e.wait ? U.t("Still looking in the archive…", "עוד רגע, מחפש ב-VOD…") : e.gone ? U.t("This programme is not in the archive", "התוכנית הזו לא נמצאת ב-VOD") : U.t("On now", "משודר עכשיו"), 0).show();
+            Panel.Item i = new Panel.Item(e.title, e.sub, e.on, act, e.can || e.vod, e.gone);
+            i.vod = e.vod;
+            i.day = e.day;
+            l.add(i);
         }
         return l;
     }
+    private boolean schedule;
+    private final Runnable later = this::swap;
+    private void swap() { if (on && mode == PANEL && schedule) panel.swap(guide()); }
+    /** Several answers may come at once. */
+    private final Runnable more = () -> { removeCallbacks(later); postDelayed(later, 60); };
 
     // ---- programme --------------------------------------------------------
 
@@ -336,7 +338,7 @@ final class Live extends FrameLayout {
             float part = m.progress;
             if (late) for (EpgItemDto i : epg()) {
                 long i0 = Math.min(i.start, i.end) * 1000, i1 = Math.max(i.start, i.end) * 1000;
-                if (here >= i0 && here < i1) { title = M.clean(i.name); meta = new String[]{U.span(hm(i0), hm(i1))}; break; }
+                if (here >= i0 && here < i1) { title = M.clean(i.name); meta = new String[]{U.span(Clock.raw(i0), Clock.raw(i1))}; break; }
             }
             // the one place red is used
             String tag = late && error == null && pre.playing() ? ago(sp[1] - here) : error != null ? U.t("OFFLINE", "לא זמין") : pre.playing() || wait ? U.t("LIVE", "חי") : U.t("PAUSED", "מושהה");
@@ -416,7 +418,7 @@ final class Live extends FrameLayout {
             add(pre.playing() ? U.t("Pause", "השהיה") : U.t("Play", "ניגון"), pre.playing() ? "pause" : "play", () -> { pre.toggle(); build(); info.invalidate(); });
             long[] s = pre.span();
             if (s != null && s[1] - s[2] > 15000) add(U.t("Back to live", "חזרה לשידור החי"), "live", () -> { pre.live(); mode(INFO); info.invalidate(); });
-            if (!guide().isEmpty()) add(U.t("Guide", "לוח שידורים"), "list", () -> choose(U.t("Guide", "לוח שידורים"), guide()));
+            if (!epg().isEmpty()) { Past.warm(current()); add(U.t("Guide", "לוח שידורים"), "list", () -> { choose(U.t("Guide", "לוח שידורים"), guide()); schedule = true; }); }
             if (tracks(C.TRACK_TYPE_AUDIO).size() > 1) add(U.t("Audio", "שמע"), "radio", () -> choose(U.t("Audio", "שמע"), tracks(C.TRACK_TYPE_AUDIO)));
             if (!tracks(C.TRACK_TYPE_TEXT).isEmpty()) add(U.t("Subtitles", "כתוביות"), "subs", () -> choose(U.t("Subtitles", "כתוביות"), tracks(C.TRACK_TYPE_TEXT)));
             add(fill ? U.t("Fit picture", "התאמה למסך") : U.t("Fill screen", "מילוי מסך"), "fill", () -> { fill = !fill; owner.fill(fill); build(); });
@@ -426,7 +428,7 @@ final class Live extends FrameLayout {
             sel = i >= 0 ? i : Math.max(0, Math.min(sel, names.size() - 1));
             invalidate();
         }
-        private void choose(String t, List<Panel.Item> l) { panel.set(t, l); mode(PANEL); }
+        private void choose(String t, List<Panel.Item> l) { schedule = false; panel.set(t, l); mode(PANEL); }
         void key(int k, boolean ok) {
             int fwd = U.rtl ? KeyEvent.KEYCODE_DPAD_LEFT : KeyEvent.KEYCODE_DPAD_RIGHT, bck = U.rtl ? KeyEvent.KEYCODE_DPAD_RIGHT : KeyEvent.KEYCODE_DPAD_LEFT;
             if (k == fwd && sel < names.size() - 1) sel++;
@@ -458,7 +460,9 @@ final class Live extends FrameLayout {
     static final class Panel extends View {
         static final class Item {
             final String text, sub; final boolean on; final Runnable act;
-            boolean can, gone, note;
+            boolean can, gone, note, vod;
+            /** The day, where there are several. */
+            String day;
             Item(String t, String s, boolean o, Runnable a) { text = t; sub = s; on = o; act = a; }
             Item(String t, String s, boolean o, Runnable a, boolean c, boolean g) { this(t, s, o, a); can = c; gone = g; note = !c; }
         }
@@ -467,11 +471,24 @@ final class Live extends FrameLayout {
         private int sel;
         private float f, at;
         private ValueAnimator an, mv;
-        private final TextPaint h = U.paint(40, 3, U.INK), p = U.paint(27, 2, U.INK), s = U.paint(22, 1, U.DIM);
+        private final TextPaint h = U.paint(40, 3, U.INK), p = U.paint(27, 2, U.INK), s = U.paint(22, 1, U.DIM), dp = U.paint(25, 2, U.ACC);
         private final Paint q = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RectF r = new RectF();
         Panel(Context c) { super(c); setFocusable(true); setFocusableInTouchMode(true); if (android.os.Build.VERSION.SDK_INT >= 26) setDefaultFocusHighlightEnabled(false); }
         void set(String t, List<Item> x) { title = t; l = x; sel = 0; for (int i = 0; i < x.size(); i++) if (x.get(i).on) sel = i; at = sel; }
+        /** More has arrived, above or below: what is chosen stays where it is. */
+        void swap(List<Item> x) {
+            if (x.isEmpty() || l.isEmpty()) return;
+            Item was = l.get(Math.min(sel, l.size() - 1));
+            int to = -1;
+            for (int i = 0; i < x.size() && to < 0; i++) if (x.get(i).sub.replace("  ·  VOD", "").equals(was.sub.replace("  ·  VOD", "")) && x.get(i).text.equals(was.text)) to = i;
+            if (to < 0) to = Math.max(0, Math.min(x.size() - 1, sel + x.size() - l.size()));
+            if (mv != null) mv.cancel();
+            l = x;
+            sel = to;
+            at = to;
+            invalidate();
+        }
         void show(boolean on) {
             if (on == (f > 0) && an == null) return;
             if (an != null) an.cancel();
@@ -484,32 +501,64 @@ final class Live extends FrameLayout {
         }
         void key(int k, boolean ok) {
             int n = k == KeyEvent.KEYCODE_DPAD_DOWN ? sel + 1 : k == KeyEvent.KEYCODE_DPAD_UP ? sel - 1 : sel;
+            // left is earlier here too: a day at a time
+            if ((k == KeyEvent.KEYCODE_DPAD_LEFT || k == KeyEvent.KEYCODE_DPAD_RIGHT) && sel < l.size() && l.get(sel).day != null) n = day(k == KeyEvent.KEYCODE_DPAD_LEFT ? -1 : 1);
             if (n != sel && n >= 0 && n < l.size()) {
                 sel = n;
                 if (mv != null) mv.cancel();
                 mv = ValueAnimator.ofFloat(at, n);
-                mv.setDuration(160);
+                mv.setDuration(Math.abs(at - n) > 3 ? 260 : 160);
+                mv.setInterpolator(U.EASE);
                 mv.addUpdateListener(v -> { at = (float) v.getAnimatedValue(); invalidate(); });
                 mv.start();
                 setContentDescription(l.get(n).text);
             }
             if (ok && sel < l.size() && l.get(sel).act != null) {
-                boolean told = l.get(sel).gone || !l.get(sel).can && l.get(sel).note;
+                boolean told = l.get(sel).gone || l.get(sel).vod || !l.get(sel).can && l.get(sel).note;
                 l.get(sel).act.run();
                 if (told) return;
                 List<Item> x = new ArrayList<>();
-                for (int i = 0; i < l.size(); i++) x.add(new Item(l.get(i).text, l.get(i).sub, i == sel, l.get(i).act, l.get(i).can, l.get(i).gone));
+                for (int i = 0; i < l.size(); i++) { Item y = new Item(l.get(i).text, l.get(i).sub, i == sel, l.get(i).act, l.get(i).can, l.get(i).gone); y.day = l.get(i).day; y.vod = l.get(i).vod; x.add(y); }
                 l = x;
                 invalidate();
             }
+        }
+        private void arrow(Canvas c, float x, float y, float z, boolean back, boolean on) {
+            q.setStyle(Paint.Style.STROKE); q.setStrokeWidth(U.px(4)); q.setStrokeCap(Paint.Cap.ROUND); q.setStrokeJoin(Paint.Join.ROUND); q.setColor(on ? U.INK : U.OFF);
+            way.rewind();
+            float a = back ? x + z * .62f : x + z * .38f, b = back ? x + z * .34f : x + z * .66f;
+            way.moveTo(a, y + z * .22f); way.lineTo(b, y + z * .5f); way.lineTo(a, y + z * .78f);
+            c.drawPath(way, q);
+            q.setStyle(Paint.Style.FILL);
+        }
+        private final Path way = new Path();
+        /** The same time of the day before or after, as near as there is one. */
+        private int day(int d) {
+            int i = sel;
+            String was = l.get(sel).day;
+            while (i >= 0 && i < l.size() && was.equals(l.get(i).day)) i += d;
+            if (i < 0 || i >= l.size()) return d < 0 ? 0 : l.size() - 1;
+            if (d > 0) return i;
+            String now = l.get(i).day;
+            while (i > 0 && now.equals(l.get(i - 1).day)) i--;
+            return i;
         }
         @Override protected void onDraw(Canvas c) {
             if (f <= 0) return;
             float w = getWidth(), hh = getHeight(), z = U.px(640), left = U.rtl ? w - z * f : -z * (1 - f), st = U.px(96);
             q.setColor(U.PANEL);
             c.drawRect(left, 0, left + z, hh, q);
-            U.line(c, title, h, left + U.px(56), left + z - U.px(56), U.px(110));
-            float top = U.px(160), off = Math.max(0, at * st - (hh - top) * .4f);
+            String day = sel < l.size() ? l.get(sel).day : null;
+            U.line(c, title, h, left + U.px(56), left + z - U.px(56), U.px(day == null ? 110 : 88));
+            if (day != null) {
+                // the day one is in, between the arrows that lead to its neighbours
+                float i = U.px(26), y = U.px(132), x0 = U.rtl ? left + z - U.px(56) : left + U.px(56), dw = dp.measureText(day), lx = U.rtl ? x0 - i * 2 - dw - U.px(24) : x0;
+                boolean before = !day.equals(l.get(0).day), after = !day.equals(l.get(l.size() - 1).day);
+                arrow(c, lx, y - U.px(22), i, true, before);
+                c.drawText(day, lx + i + U.px(12), y, dp);
+                arrow(c, lx + i + dw + U.px(24), y - U.px(22), i, false, after);
+            }
+            float top = U.px(day == null ? 160 : 172), off = Math.max(0, at * st - (hh - top) * .4f);
             c.save();
             c.clipRect(left, top, left + z, hh);
             for (int i = 0; i < l.size(); i++) {

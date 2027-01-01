@@ -1,3 +1,4 @@
+// TV-Plus · Built by Zlopii
 package com.tvplus.ui;
 
 import android.content.Intent;
@@ -61,7 +62,7 @@ final class Host {
     private String state() {
         android.content.SharedPreferences p = Utils.getDefaultSharedPref(a);
         StringBuilder b = new StringBuilder();
-        try { b.append(Utils.isAppShow(a)); } catch (Throwable e) { Hooks.log(e); }
+        try { b.append(Utils.isAppShow(a)).append(Clock.half()); } catch (Throwable e) { Hooks.log(e); }
         return b.toString();
     }
     /** Programmes that are over give way to the next one; the original looks only now and then. */
@@ -169,7 +170,7 @@ final class Host {
                 if (is(name, R.string.CHANNELS_CATEGORY)) { part = "live"; kind = M.LIVE; icon = "tv"; learn(l); }
                 else if (is(name, R.string.CHANNELS_EXTRA)) { part = "extra"; kind = M.LIVE; icon = "plus"; learn(l); }
                 else if (is(name, R.string.CHANNELS_RADIO_CATEGORY)) { part = "radio"; kind = M.RADIO; icon = "radio"; learn(l); }
-                else if (is(name, R.string.CHANNELS_VOD_CATEGORY)) { part = "vod"; icon = "vod"; }
+                else if (is(name, R.string.CHANNELS_VOD_CATEGORY)) { part = "vod"; icon = "vod"; Past.roots(f, l); }
                 else if (is(name, R.string.IPTV)) { part = "iptv"; icon = "list"; }
                 else if (is(name, R.string.TELEGRAM_MEDIA)) { part = "telegram"; icon = "tg"; }
                 else if (is(name, R.string.CHANNELS_MUSIC_CATEGORY)) { part = "music"; icon = "mic"; }

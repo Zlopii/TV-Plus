@@ -1,4 +1,5 @@
 #!/bin/bash
+# TV-Plus · Built by Zlopii
 set -e -o pipefail
 KIND=${1:?}
 case $KIND in tv) ABIS=arm64-v8a,armeabi-v7a; UI=tv;; phone) ABIS=arm64-v8a; UI=phone;; phone-lite) ABIS=armeabi-v7a; UI=phone;; *) echo "tv, phone or phone-lite?"; exit 1;; esac
@@ -24,8 +25,8 @@ STEPS="patch restyle rename"; [ $UI = phone ] && STEPS="$STEPS phone"
 for s in $STEPS fixes brand; do python scripts/$s.py "$A" > "$W/$s.log" 2>&1 || fail "$W/$s.log"; done
 python scripts/slim.py "$A" $ABIS > "$W/slim.log" 2>&1 || fail "$W/slim.log"
 mkdir -p "$A/assets"; cp -r assets/tvplus "$A/assets/"
-# where the update button looks
-printf '{"api":"%s","repo":"%s","token":"%s","file":"TV-Plus-%s.apk","base":"%s"}\n' "${UPDATE_API:-https://api.github.com/}" "$UPDATE_REPO" "$UPDATE_TOKEN" $KIND "$(cat BASE)" > "$A/assets/tvplus/update.json"
+# where the app looks for updates, channels and the guide: nowhere but in this repository
+printf '{"api":"%s","site":"%s","repo":"%s","data":"%s","file":"TV-Plus-%s.apk","base":"%s"}\n' "${UPDATE_API:-https://api.github.com/}" "${UPDATE_SITE:-https://github.com/}" "$UPDATE_REPO" "${DATA_URL:-https://raw.githubusercontent.com/Zlopii/TV-Plus/data/}" $KIND "$(cat BASE)" > "$A/assets/tvplus/update.json"
 fi
 
 # 3. compile the screens; the phone replaces the TV files of the same name

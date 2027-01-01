@@ -1,3 +1,4 @@
+// TV-Plus · Built by Zlopii
 package com.tvplus.ui;
 
 import android.app.Activity;
@@ -47,13 +48,68 @@ public final class Fix {
 
     private static Object read;
     private static final Map<String, List<EpgItemDto>> GUIDE = new HashMap<>();
-    private static String plain(String s) { return s.substring(s.indexOf('/') + 1).toLowerCase(Locale.US).replaceAll("[^a-z0-9]|hd", ""); }
+    static String plain(String s) { return s.substring(s.indexOf('/') + 1).toLowerCase(Locale.US).replaceAll("[^a-z0-9]|hd", ""); }
+
+    /** The name of a channel in the guide and in the files of the past days. */
+    static String want(String channel) { String k = plain(channel); return k.equals("kan11") ? "kan" : k.equals("channel16") ? "rw16" : k; }
+
+    // Channels, guide and sources come from the files that the repository of TV-Plus renews several times a day (scripts/data.py).
+    private static String base;
+    static synchronized String data(String file) {
+        if (base == null) {
+            base = "https://raw.githubusercontent.com/Zlopii/TV-Plus/data/";
+            try (java.io.Reader r = new java.io.InputStreamReader(Utils.getAppContext().getAssets().open("tvplus/update.json"), "UTF-8")) {
+                com.google.gson.JsonElement e = com.google.gson.JsonParser.parseReader(r).getAsJsonObject().get("data");
+                if (e != null && !e.getAsString().isEmpty()) base = e.getAsString();
+            } catch (Throwable e) { Hooks.log(e); }
+        }
+        return base + file;
+    }
+    public static String channels() { return data("channels.json"); }
+    public static String sources() { return data("addons.json"); }
+    public static String book() { return data("guide.zip"); }
+
+    /** Whole or not at all: a file that breaks off must not take the place of a good one. */
+    static void fetch(String at, java.io.File f) throws java.io.IOException {
+        java.net.HttpURLConnection h = (java.net.HttpURLConnection) new java.net.URL(at).openConnection();
+        h.setConnectTimeout(10000);
+        h.setReadTimeout(15000);
+        h.setRequestProperty("User-Agent", "TV-Plus");
+        java.io.File t = new java.io.File(f.getPath() + ".new");
+        try {
+            if (h.getResponseCode() != 200) throw new java.io.IOException("answer " + h.getResponseCode());
+            try (java.io.InputStream i = h.getInputStream(); java.io.FileOutputStream o = new java.io.FileOutputStream(t)) {
+                byte[] b = new byte[16384];
+                for (int n; (n = i.read(b)) > 0; ) o.write(b, 0, n);
+                // really on the disk before it takes the place of the last one: televisions get unplugged
+                o.getFD().sync();
+            }
+            if (t.length() == 0 || !t.renameTo(f)) throw new java.io.IOException("not written");
+        } finally { t.delete(); h.disconnect(); }
+    }
+
+    private static final String GUIDE_NAME = "tv-guide/";
+    /** Names of the guide that an older version wrote down, in the saved channel list and in favourites: same length, other words. */
+    static void moved(Context c) {
+        try {
+            java.io.File f = new java.io.File(c.getFilesDir(), "version.txt");
+            android.content.SharedPreferences p = c.getSharedPreferences("tvplus_ui", 0);
+            if (p.getInt("data", 0) >= 1) return;
+            if (f.length() > 0 && f.length() < 4 << 20) {
+                byte[] b = new byte[(int) f.length()];
+                try (java.io.DataInputStream i = new java.io.DataInputStream(new java.io.FileInputStream(f))) { i.readFully(b); }
+                String s = new String(b, "UTF-8"), n = s.replaceAll("(\"epg\"\\s*:\\s*\")[^\"/]{8}/", "$1" + GUIDE_NAME);
+                if (!n.equals(s)) try (java.io.FileOutputStream o = new java.io.FileOutputStream(f)) { o.write(n.getBytes("UTF-8")); }
+            }
+            p.edit().putInt("data", 1).apply();
+        } catch (Throwable e) { Hooks.log(e); }
+    }
 
     /** The day's guide. Kept apart: the original may put an old one, in another form, in its own place for a day after an update. */
     static volatile com.google.gson.JsonObject day;
     private static long tried;
     private static boolean fetching;
-    /** The guide of the day is one small file. The original still has its address, but no longer gets it by itself. */
+    /** The guide of the day is one small file. */
     static synchronized void guide(Context c) {
         long now = SystemClock.elapsedRealtime();
         boolean there = day != null;
@@ -64,17 +120,12 @@ public final class Fix {
         java.io.File f = new java.io.File(c.getCacheDir(), "guide.zip");
         new Thread(() -> {
             try {
-                boolean old = System.currentTimeMillis() - f.lastModified() > 3 * 3600_000L;
-                if (!there && f.length() > 0 && System.currentTimeMillis() - f.lastModified() < 30 * 3600_000L) unpack(f);
+                long age = Math.abs(System.currentTimeMillis() - f.lastModified());
+                boolean old = age > 3 * 3600_000L;
+                if (!there && f.length() > 0 && age < 30 * 3600_000L) try { unpack(f); } catch (Exception e) { Hooks.log("guide: " + e); }
                 if (!old && day != null) return;
-                java.net.HttpURLConnection h = (java.net.HttpURLConnection) new java.net.URL(Utils.getEpgUrl()).openConnection();
-                h.setConnectTimeout(10000);
-                h.setReadTimeout(15000);
                 java.io.File t = new java.io.File(c.getCacheDir(), "guide.tmp");
-                try (java.io.InputStream i = h.getInputStream(); java.io.FileOutputStream o = new java.io.FileOutputStream(t)) {
-                    byte[] b = new byte[16384];
-                    for (int n; (n = i.read(b)) > 0; ) o.write(b, 0, n);
-                }
+                fetch(book(), t);
                 unpack(t);
                 t.renameTo(f);
             } catch (Throwable e) { Hooks.log(e); } finally { fetching = false; }
@@ -95,12 +146,11 @@ public final class Fix {
             com.google.gson.JsonObject j = day;
             if (j == null) return has;
             if (j != read) { GUIDE.clear(); read = j; }
-            String k = plain(channel);
+            String k = want(channel);
             List<EpgItemDto> l = GUIDE.get(k);
             if (l == null) {
-                String want = k.equals("kan11") ? "kan" : k.equals("channel16") ? "rw16" : k;
                 l = new ArrayList<>();
-                for (String s : j.keySet()) if (plain(s).equals(want)) {
+                for (String s : j.keySet()) if (plain(s).equals(k)) {
                     for (EpgItemDto e : new com.google.gson.Gson().fromJson(j.get(s), EpgItemDto[].class)) if (e != null && e.start > 0 && e.end > e.start) l.add(e);
                     break;
                 }
@@ -117,7 +167,7 @@ public final class Fix {
         } catch (Throwable e) { Hooks.log(e); return has; }
     }
     /** The title is about to become the programme's: this is the last moment the channel's own name is there. */
-    public static void named(Video v) { if (v != null) try { M.learn(Collections.singletonList(v)); } catch (Throwable e) { Hooks.log(e); } }
+    public static void named(Video v) { if (v != null) try { if (v.epgId != null && v.epgId.indexOf('/') == 8 && !v.epgId.startsWith(GUIDE_NAME)) v.epgId = GUIDE_NAME + v.epgId.substring(9);  M.learn(Collections.singletonList(v)); } catch (Throwable e) { Hooks.log(e); } }
 
     /** The original's own list for a channel: from a name with a slash to the programmes still to come. */
     private static final java.lang.reflect.Method DAY = day();

@@ -1,3 +1,4 @@
+# TV-Plus · Built by Zlopii
 """Gives the screens that stay original (dialogs, menus, settings, logins, music) the new look. Safe to run more than once."""
 from common import *
 import colorsys,shutil

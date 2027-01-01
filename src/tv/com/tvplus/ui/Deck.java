@@ -1,3 +1,4 @@
+// TV-Plus · Built by Zlopii
 package com.tvplus.ui;
 
 import android.app.Activity;
@@ -499,7 +500,7 @@ final class Deck extends FrameLayout {
             long n = length(), here = goal >= 0 ? goal : at();
             StringBuilder b = new StringBuilder(sound || item.show.equals(item.title) || item.title.contains(item.show) ? "" : item.show);
             if (!sound) for (String x : item.meta.length > 0 ? item.meta : new String[]{item.sub}) if (x != null && x.length() > 0 && !x.equals(U.t("Live", "שידור חי"))) b.append(b.length() > 0 ? "     " : "").append(x);
-            if (!sound && !stream && n > 0) b.append(b.length() > 0 ? "     " : "").append(U.t("Ends at ", "נגמר ב-")).append(new SimpleDateFormat("HH:mm", Locale.US).format(new Date(System.currentTimeMillis() + n - here)));
+            if (!sound && !stream && n > 0) b.append(b.length() > 0 ? "     " : "").append(U.t("Ends at ", "נגמר ב-")).append(Clock.at(System.currentTimeMillis() + n - here));
             float gap = 0;
             if (stream && !sound) {
                 String lv = U.t("LIVE", "חי");
@@ -534,7 +535,7 @@ final class Deck extends FrameLayout {
             if (mode != INFO) row(c, w);
             if (mode == FULL || mode == INFO) {
                 // the clock sits still while the rest moves
-                String now = new SimpleDateFormat("HH:mm", Locale.US).format(new Date());
+                String now = Clock.now();
                 c.drawText(now, U.rtl ? l : e - ck.measureText(now), U.px(80) - getTranslationY(), ck);
             }
         }

@@ -1,4 +1,5 @@
 #!/bin/bash
+# TV-Plus · Built by Zlopii
 # Fetches the build tools into .tools and writes local.env. Needs Java 17+, Python 3 with Pillow, curl and unzip.
 set -e
 cd "$(dirname "$0")/.."; P=$(pwd -W 2>/dev/null || pwd); T=.tools; mkdir -p $T/sdk/build-tools $T/sdk/platforms $T/dl

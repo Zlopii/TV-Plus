@@ -1,3 +1,4 @@
+// TV-Plus · Built by Zlopii
 package com.tvplus.ui;
 
 import android.app.Activity;
@@ -68,7 +69,7 @@ final class Prefs {
 
     static List<S> read(Activity a, PreferenceFragment f) {
         Map<String, S> all = new LinkedHashMap<>();
-        S mine = new S("mine", U.t("Personalization", "התאמה אישית"), "heart", U.t("What appears on Home and in the side menu", "מה יופיע במסך הבית ובתפריט"));
+        S mine = new S("mine", U.t("Personalization", "התאמה אישית"), "heart", U.t("The clock, and what appears on Home and in the side menu", "השעון, ומה יופיע במסך הבית ובתפריט"));
         for (String[] c : HOME) {
             I i = new I();
             i.kind = SWITCH;
@@ -78,6 +79,14 @@ final class Prefs {
             i.act = () -> hide(c[0], !hidden(c[0]));
             mine.items.add(i);
         }
+        I clock = new I();
+        clock.kind = SWITCH;
+        clock.title = U.t("12-hour clock", "שעון 12 שעות");
+        clock.icon = "clock";
+        clock.on = Clock.half();
+        clock.sub = U.t("All times in the app: ", "כל השעות באפליקציה: ") + "\u200e" + (clock.on ? "5:26 PM" : "17:26") + "\u200e";
+        clock.act = () -> Clock.half(!Clock.half());
+        mine.items.add(0, clock);
         all.put("mine", mine);
         all.put("acc", new S("acc", U.t("Accounts and sources", "חשבונות ומקורות"), "plus", ""));
         all.put("play", new S("play", U.t("Watching and search", "צפייה וחיפוש"), "play", ""));
@@ -102,7 +111,8 @@ final class Prefs {
     private static void walk(Activity a, PreferenceGroup g, String group, Map<String, S> all) {
         for (int n = 0; n < g.getPreferenceCount(); n++) {
             Preference p = g.getPreference(n);
-            if (!p.isVisible()) continue;
+            // it would send a report to the maker of the original
+            if (!p.isVisible() || String.valueOf(p.getKey()).toLowerCase(Locale.US).contains("sendlog")) continue;
             if (p instanceof PreferenceGroup) { walk(a, (PreferenceGroup) p, p.getTitle() == null ? group : p.getTitle().toString(), all); continue; }
             I i = item(p);
             if (i == null) continue;
@@ -122,7 +132,6 @@ final class Prefs {
         if (k.contains("player") || k.contains("tmdb") || k.contains("search") || k.contains("subtitle")) return "play";
         if (k.contains("adult")) return "kids";
         if (k.contains("backup") || k.contains("restore") || k.equals("note_preference")) return "save";
-        if (k.contains("sendlog")) return "info";
         return null;
     }
 

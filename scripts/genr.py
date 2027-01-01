@@ -1,3 +1,4 @@
+# TV-Plus · Built by Zlopii
 """Writes R.java constants from the app's own resource table."""
 import re,sys
 d={}

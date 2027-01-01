@@ -1,5 +1,15 @@
 # Changes
 
+## 2.4.0
+
+**New**
+- The programme guide of a channel goes back a week. A show that is no longer on the channel's timeline starts from the channel's archive with one press. What no archive has is greyed out. Left and right on the remote move a day at a time.
+- A 12-hour clock, in the settings under personalization. It changes every time of day in the app.
+
+**Changed**
+- Updates ask first. Once a day TV-Plus looks for a new version, and when there is one it offers it on Home: update now, or later. Nothing is installed by itself any more.
+- The channel list and the programme guide come from this repository too. If the connection is down, the last ones stay.
+
 ## 2.3.0
 
 **New**

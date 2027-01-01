@@ -1,3 +1,4 @@
+// TV-Plus · Built by Zlopii
 package com.tvplus.ui;
 
 import android.app.Activity;
@@ -12,7 +13,7 @@ import java.net.*;
 import org.json.*;
 
 /**
- * The update button beside the settings; Auto does the same once a day by itself. Looks for the newest release, fetches and installs it.
+ * The update button beside the settings; Auto asks once a day by itself. Looks for the newest release, fetches and installs it.
  * Android itself refuses a file that is not signed with the same key.
  */
 final class Update {
@@ -94,13 +95,13 @@ final class Update {
     }
 
     private void found(News n) {
-        show(U.t("TV-Plus " + n.v + " is ready", "TV-Plus " + n.v + " מוכנה") + "\n" + U.t("You have ", "מותקנת אצלך ") + n.mine + " · \u200e" + (n.size >> 20) + " MB\u200e", U.t("Update", "עדכון"), () -> fetch(n), U.t("Later", "אחר כך"));
+        show(U.t("TV-Plus " + n.v + " is ready", "TV-Plus " + n.v + " מוכנה") + "\n" + U.t("You have ", "מותקנת אצלך ") + n.mine + (n.size > 0 ? " · \u200e" + (n.size >> 20) + " MB\u200e" : ""), U.t("Update", "עדכון"), () -> fetch(n), U.t("Later", "אחר כך"));
     }
 
     /** The newest release. */
     static final class News {
         String mine, v, link;
-        private String api, token;
+        private String api;
         long size;
         /** False: this build has no place of its own to look. */
         boolean own;
@@ -113,27 +114,39 @@ final class Update {
         try (InputStream in = a.getAssets().open("tvplus/update.json")) { copy(in, o, null); }
         JSONObject c = new JSONObject(o.toString("UTF-8"));
         String repo = c.optString("repo"), file = c.optString("file");
-        n.token = c.optString("token"); n.api = c.optString("api", "https://api.github.com/");
+        n.api = c.optString("api", "https://api.github.com/");
         n.mine = mine(a); n.own = !repo.isEmpty();
         if (!n.own) return n;
-        HttpURLConnection u = get(n, n.api + "repos/" + repo + "/releases/latest", "application/vnd.github+json");
-        if (u.getResponseCode() == 404) { u.disconnect(); return n; }
-        if (u.getResponseCode() != 200) throw new IOException("releases " + u.getResponseCode());
-        o.reset();
-        try (InputStream in = u.getInputStream()) { copy(in, o, null); }
-        JSONObject r = new JSONObject(o.toString("UTF-8"));
-        n.v = r.optString("tag_name").replaceFirst("^v", "");
-        JSONArray l = r.optJSONArray("assets");
-        for (int i = 0; l != null && i < l.length(); i++) if (file.equals(l.getJSONObject(i).optString("name"))) { n.link = l.getJSONObject(i).getString("url"); n.size = l.getJSONObject(i).optLong("size"); }
+        try {
+            HttpURLConnection u = get(n.api + "repos/" + repo + "/releases/latest", "application/vnd.github+json");
+            if (u.getResponseCode() != 200) throw new IOException("releases " + u.getResponseCode());
+            o.reset();
+            try (InputStream in = u.getInputStream()) { copy(in, o, null); }
+            JSONObject r = new JSONObject(o.toString("UTF-8"));
+            n.v = r.optString("tag_name").replaceFirst("^v", "");
+            JSONArray l = r.optJSONArray("assets");
+            for (int i = 0; l != null && i < l.length(); i++) if (file.equals(l.getJSONObject(i).optString("name"))) { n.link = l.getJSONObject(i).getString("browser_download_url"); n.size = l.getJSONObject(i).optLong("size"); }
+        } catch (IOException | JSONException e) {
+            // GitHub answers only so many questions an hour from one address; its page of the newest release says the number as well
+            Hooks.log("update: " + e);
+            String site = c.optString("site", "https://github.com/") + repo + "/releases/";
+            HttpURLConnection u = get(site + "latest", "*/*");
+            String to = u.getResponseCode() / 100 == 3 ? u.getHeaderField("Location") : null;
+            u.disconnect();
+            int i = to == null ? -1 : to.indexOf("/tag/v");
+            if (i < 0) throw new IOException("no release, " + u.getResponseCode());
+            n.v = to.substring(i + 6);
+            n.link = site + "download/v" + n.v + "/" + file;
+        }
         return n;
     }
 
-    private static HttpURLConnection get(News n, String at, String accept) throws IOException {
+    private static HttpURLConnection get(String at, String accept) throws IOException {
         HttpURLConnection u = (HttpURLConnection) new URL(at).openConnection();
         u.setConnectTimeout(10000); u.setReadTimeout(20000);
         u.setInstanceFollowRedirects(false);
         u.setRequestProperty("User-Agent", "TV-Plus");
-        if (at.startsWith(n.api)) { u.setRequestProperty("Accept", accept); if (!n.token.isEmpty()) u.setRequestProperty("Authorization", "Bearer " + n.token); }
+        u.setRequestProperty("Accept", accept);
         return u;
     }
 
@@ -187,8 +200,8 @@ final class Update {
     static int load(Context c, News n, Step step) throws IOException {
         PackageInstaller pi = c.getPackageManager().getPackageInstaller();
         for (PackageInstaller.SessionInfo s : pi.getMySessions()) try { pi.abandonSession(s.getSessionId()); } catch (Throwable ignored) { }
-        HttpURLConnection u = get(n, n.link, "application/octet-stream");
-        for (int i = 0; i < 5 && u.getResponseCode() / 100 == 3; i++) { String to = new URL(u.getURL(), u.getHeaderField("Location")).toString(); u.disconnect(); u = get(n, to, "*/*"); }
+        HttpURLConnection u = get(n.link, "*/*");
+        for (int i = 0; i < 5 && u.getResponseCode() / 100 == 3; i++) { String to = new URL(u.getURL(), u.getHeaderField("Location")).toString(); u.disconnect(); u = get(to, "*/*"); }
         if (u.getResponseCode() != 200) throw new IOException("file " + u.getResponseCode());
         PackageInstaller.SessionParams p = new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
         p.setAppPackageName(c.getPackageName());

@@ -1,3 +1,4 @@
+// TV-Plus · Built by Zlopii
 package com.tvplus.ui;
 
 import android.animation.ValueAnimator;
@@ -603,7 +604,6 @@ final class Stage extends FrameLayout implements Rows.Owner, Rail.Owner, Preview
         private final TextPaint p = U.paint(27, 1, U.INK);
         private final Paint q = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RectF r = new RectF();
-        private final SimpleDateFormat f = new SimpleDateFormat("HH:mm", Locale.US);
         Top() {
             super(a);
             busy = host.type == Host.LIST;
@@ -613,7 +613,7 @@ final class Stage extends FrameLayout implements Rows.Owner, Rail.Owner, Preview
             q.setColor(U.ACC);
         }
         @Override protected void onDraw(Canvas c) {
-            String s = f.format(new Date());
+            String s = Clock.now();
             float w = p.measureText(s), x = U.rtl ? U.px(96) : getWidth() - U.px(96) - w;
             c.drawText(s, x, U.px(80), p);
             if (busy) {

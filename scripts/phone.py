@@ -1,3 +1,4 @@
+# TV-Plus · Built by Zlopii
 """Turns the decoded TV app into the phone app. Runs after patch.py, restyle.py and rename.py. Safe to run more than once."""
 from common import *
 from PIL import Image

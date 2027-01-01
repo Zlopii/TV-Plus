@@ -1,6 +1,8 @@
+# TV-Plus · Built by Zlopii
 name: Build and release
 
 # Several times a day (GitHub leaves some of them out; one a day is enough): is there a newer original app? If so rebuild TV-Plus from it, start it on an emulator, and publish it.
+# Each time it also renews the channel list and the guide on the branch "data": the app reads them, and its updates, only from here.
 # By hand (Actions > Build and release > Run workflow): rebuild the current version, e.g. after changing VERSION.
 on:
   schedule: [{cron: '23 1,7,13,19 * * *'}]
@@ -8,10 +10,34 @@ on:
     inputs:
       publish: {description: 'Publish as a release', type: boolean, default: true}
 
-permissions: {contents: write, issues: write}
+permissions: {contents: write, issues: write, actions: write}
 concurrency: {group: build}
 
 jobs:
+  data:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env: {GH_TOKEN: '${{ github.token }}'}
+    steps:
+      - uses: actions/checkout@v5
+      # GitHub stops a schedule after two months without a change in the repository
+      - run: gh api -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/build.yml/enable" || true
+      - name: Channels and guide
+        id: data
+        env: {ORIGINAL_NEWS: '${{ secrets.ORIGINAL_NEWS }}', ORIGINAL_ADDONS: '${{ secrets.ORIGINAL_ADDONS }}', ORIGINAL_GUIDE: '${{ secrets.ORIGINAL_GUIDE }}'}
+        run: |
+          set -o pipefail
+          ./scripts/data.sh "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY" | tee -a "$GITHUB_OUTPUT"
+      # one failed look is nothing: the app goes on with the last good files
+      - name: Report or close
+        if: always() && steps.data.outputs.stale != ''
+        run: |
+          t="Channels and guide are not being renewed"
+          n=$(gh issue list --state open --limit 100 --json number,title -q ".[] | select(.title==\"$t\") | .number" | head -1)
+          if [ '${{ steps.data.outputs.stale }}' = true ]; then
+            [ -n "$n" ] || gh issue create --title "$t" --body "Not renewed for more than a day: ${{ steps.data.outputs.late }}. The app goes on with the last good files. Log: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          elif [ -n "$n" ]; then gh issue close "$n" --comment "Renewed again."; fi
+
   # takes seconds, so it can run often: compares two version numbers
   look:
     runs-on: ubuntu-latest

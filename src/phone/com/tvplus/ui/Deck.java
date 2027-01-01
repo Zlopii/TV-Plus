@@ -1,3 +1,4 @@
+// TV-Plus · Built by Zlopii
 package com.tvplus.ui;
 
 import android.app.Activity;
@@ -360,7 +361,7 @@ final class Deck extends FrameLayout implements Over.Src {
         StringBuilder b = new StringBuilder(item.show.equals(title()) || item.title.contains(item.show) ? "" : item.show);
         for (String x : item.meta.length > 0 ? item.meta : new String[]{item.sub}) if (x != null && x.length() > 0 && !x.equals(U.t("Live", "שידור חי"))) b.append(b.length() > 0 ? "   " : "").append(x);
         long n = length();
-        if (!stream() && n > 0) b.append(b.length() > 0 ? "   " : "").append(U.t("Ends at ", "נגמר ב-")).append(new SimpleDateFormat("HH:mm", Locale.US).format(new Date(System.currentTimeMillis() + n - at())));
+        if (!stream() && n > 0) b.append(b.length() > 0 ? "   " : "").append(U.t("Ends at ", "נגמר ב-")).append(Clock.at(System.currentTimeMillis() + n - at()));
         return b.toString();
     }
     @Override public boolean ready() { return ready; }

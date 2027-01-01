@@ -1,3 +1,4 @@
+// TV-Plus · Built by Zlopii
 package com.tvplus.ui;
 
 import android.content.Context;
@@ -39,6 +40,7 @@ final class U {
         he = rtl = !"en".equals(com.example.idan.box.Utils.getLanguage_key(c.getApplicationContext() != null ? c.getApplicationContext() : c));
         app = c.getApplicationContext();
         Img.setup(app);
+        if (T[0] == null) Fix.moved(app);
         if (T[0] == null) {
             int[] w = {400, 600, 700, 800};
             for (int i = 0; i < 4; i++) {
@@ -51,7 +53,7 @@ final class U {
     static void way(View v) { v.setLayoutDirection(rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR); }
     static int px(float v) { return Math.round(v * s); }
     /** A stretch of time, read from left to right in every language. */
-    static String span(String a, String b) { return (rtl ? "\u200f" : "") + "\u200e" + a + " - " + b + "\u200e"; }
+    static String span(String a, String b) { return (rtl ? "\u200f" : "") + "\u200e" + Clock.span(a, b) + "\u200e"; }
     static String t(String en, String heb) { return he ? heb : en; }
 
     /** weight: 0 regular, 1 semibold, 2 bold, 3 extrabold */
@@ -156,7 +158,7 @@ final class U {
                 case "tv": rect(p, 3, 7, 18, 13, 3); break;
                 case "film": rect(p, 4, 3, 16, 18, 2.5f); break;
                 case "series": rect(p, 3, 9, 18, 12, 3); break;
-                case "kids": case "help": p.addCircle(12, 12, 9, Path.Direction.CW); break;
+                case "kids": case "help": case "clock": p.addCircle(12, 12, 9, Path.Direction.CW); break;
                 case "vod": rect(p, 3, 4, 18, 16, 3.5f); break;
                 case "radio": p.addCircle(6.5f, 18, 2.5f, Path.Direction.CW); p.addCircle(17.5f, 16, 2.5f, Path.Direction.CW); break;
                 case "set": p.addCircle(12, 12, 3, Path.Direction.CW); break;
@@ -225,6 +227,7 @@ final class U {
             case "narrow": return "M13 5v6h6M13 11l7-7M11 19v-6H5M11 13l-7 7";
             case "bright": return "M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.500 1.500M17.500 17.500L19 19M19 5l-1.500 1.500M6.500 17.500L5 19M12 7.500a4.500 4.500 0 1 0 .01 0";
             case "sound": return "M4 9.500v5h3.500L12 18.500v-13L7.500 9.500zM15.500 9a4.200 4.200 0 0 1 0 6M18 6.500a7.800 7.800 0 0 1 0 11";
+            case "clock": return "M12 7v5.300l3.500 2.100";
             case "check": return "M4.500 12.500l5 5 10-11";
             case "mic": return "M5.500 11.500a6.500 6.500 0 0 0 13 0M12 18v3";
         }

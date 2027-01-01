@@ -1,3 +1,4 @@
+# TV-Plus · Built by Zlopii
 """The robot's first step: is there a newer original, is it genuine, and which version is it?
 
 Usage: update.py <folder>   Writes <folder>/original.apk and prints key=value lines for GitHub Actions.

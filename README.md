@@ -29,7 +29,7 @@
 
 ## עדכונים
 
-פעם ביום TV-Plus מחפשת גרסה חדשה. בפעם הראשונה שמופיע חלון עדכון, לוחצים **עדכון** ומאשרים ל-TV-Plus להתקין אפליקציות. באנדרואיד 12 ומעלה העדכונים הבאים מותקנים לבד. אפשר גם ללחוץ על **עדכון** בתחתית מסך הבית.
+פעם ביום TV-Plus בודקת אם יצאה גרסה חדשה. כשיש כזאת, מופיע חלון במסך הבית: **עדכון** או **אחר כך**. לוחצים **עדכון** והיא יורדת ומותקנת. בפעם הראשונה אנדרואיד יבקש לאפשר ל-TV-Plus להתקין אפליקציות. אפשר גם ללחוץ על **עדכון** בתחתית מסך הבית.
 
 </div>
 
@@ -54,7 +54,8 @@ Open the file on the device and allow the installation when Android asks. If a p
 - **Made for the device.** On a television the arrows, OK and BACK are enough. On a phone there are gestures, full screen by turning it, and a small floating window.
 - **Radio in the background**, with controls in the notification (phone).
 - **Your own lists.** Add M3U addresses under IPTV.
-- **Updates itself** once a day. Settings, lists and watched marks stay.
+- **A guide that goes back a week.** Shows that are no longer on the timeline start from the archive of the channel.
+- **Updates with one press.** TV-Plus looks for a new version once a day and asks. Settings, lists and watched marks stay.
 
 <p align="center">
 <img src="docs/img/phone-home.webp" alt="Home on a phone" width="32%">
@@ -68,3 +69,5 @@ Open the file on the device and allow the installation when Android asks. If a p
 </p>
 
 What changed in each version is in the [changelog](CHANGELOG.md).
+
+<p align="center">Built by <a href="https://github.com/Zlopii">Zlopii</a></p>

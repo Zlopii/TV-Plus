@@ -1,3 +1,4 @@
+# TV-Plus · Built by Zlopii
 """Draws the TV-Plus art: one television switched on in a dark room, a plus on its screen.  Usage: python art/icon.py"""
 import os
 from PIL import Image,ImageDraw,ImageFilter,ImageFont,ImageChops

@@ -1,3 +1,4 @@
+# TV-Plus · Built by Zlopii
 """Gives the decoded app the TV-Plus name everywhere a person or a file system can see it. Safe to run more than once."""
 from common import *
 import shutil

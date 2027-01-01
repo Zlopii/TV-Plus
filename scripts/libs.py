@@ -1,3 +1,4 @@
+# TV-Plus · Built by Zlopii
 """Takes from two libraries what the new screens need: the original carried them until version 1.0.76 and no longer does.
 Usage: libs.py <folder with the .aar files> <jar of the original app> <out.jar>"""
 import io,re,sys,zipfile

@@ -1,3 +1,4 @@
+# TV-Plus · Built by Zlopii
 """Repairs mistakes of the original app, in both versions. Runs after patch.py (and phone.py), before brand.py. Safe to run more than once.
 The code that is called lives in src/tv/com/tvplus/ui/Fix.java."""
 from common import *
@@ -135,6 +136,27 @@ for v in ('values','values-iw'):
     for k,x in TEXT.items(): t=re.sub(r'(<string name="%s">)[^<]*'%k,lambda m:m.group(1)+x,t)
     t=t.replace('אפלקצ','אפליקצ').replace('בלחיצה על הכפתור הבנתי','בלחיצה על הכפתור אוקיי').replace('. .אם','. אם').replace(' ,',', ').replace(',  ',', ')
     if t!=s: wr(f,t); print('texts',v)
+
+# ---- channels, guide and sources come from the repository of TV-Plus; the app no longer asks the maker of the original for anything ----
+# These must fit: an app that looks in two places is worse than no new version, so edit() and asserts instead of may().
+def places(s):
+    for old,ours in ((r'App_\w+Version','channels'),(r'App_Strem\w+','sources'),(r'getEpgUrl','book')):
+        s=re.sub(re.escape(I)+r'Utils;->'+old+r'\(\)Ljava/lang/String;',F+'->'+ours+'()Ljava/lang/String;',s)
+    return s
+each('own addresses',places)
+# the address the original had for its guide, in a method nobody calls any more
+def guide_at(s):
+    a,b=method(s,'public static getEpgUrl()Ljava/lang/String;'); m,n=re.subn(r'const-string (\w+), "[^"]*"',r'const-string \1, "tv-guide"',s[a:b]); assert n==1
+    return s[:a]+m+s[b:]
+edit('Utils','"tv-guide"',guide_at)
+OLD=K.lower()+'/'; assert len(OLD)==len('tv-guide/')   # the original compares a fixed number of letters
+each('names in the guide',lambda s:re.sub(r'(const-string(?:/jumbo)? \w+, )"%s"'%re.escape(OLD),r'\1"tv-guide/"',s))
+each('who is asking',lambda s:re.sub(r'"%s/[\d.]+ \(http[^")]*\)"'%re.escape(K),'"TV-Plus (https://github.com/Zlopii/TV-Plus)"',s))
+# no reports about the user's device to somebody else
+edit('Log/AppLog','# tvplus: no report',lambda s:head(s,'public static sendLog(Landroid/app/Activity;)V','    # tvplus: no report\n    return-void\n'))
+every=''.join(rd(f) for f in classes())
+for n in ('channels','sources','book'): assert F+'->'+n+'()' in every,'nobody asks for '+n
+assert not re.search(r'Utils;->(App_\w+Version|App_Strem\w+|getEpgUrl)\(\)',every) and '"%s"'%OLD not in every
 print('skipped:',len(skipped))
 def guide(s):
     a,b=method(s,re.search(r'public static get\w+Upcoming\(Ljava/lang/String;\)Ljava/util/List;',s).group(0)); m=s[a:b]

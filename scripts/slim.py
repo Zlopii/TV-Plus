@@ -1,3 +1,4 @@
+# TV-Plus · Built by Zlopii
 """Takes out what the app never uses and shrinks its old pictures.  Usage: slim.py <decoded app> <abis, comma separated>"""
 import sys,os,glob,shutil
 from PIL import Image

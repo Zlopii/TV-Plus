@@ -1,3 +1,4 @@
+# TV-Plus · Built by Zlopii
 """What the change scripts share: finding files in the decoded app, and changing them.
 
 The original changes with every version. What the new screens cannot live without goes through edit() and stops the build when it

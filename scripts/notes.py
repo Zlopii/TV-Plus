@@ -1,3 +1,4 @@
+# TV-Plus · Built by Zlopii
 """The text of a release: which file is for which device, and what the changelog says.  Usage: notes.py [version]"""
 import re,sys
 sys.stdout.reconfigure(encoding='utf8')

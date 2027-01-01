@@ -1,3 +1,4 @@
+// TV-Plus · Built by Zlopii
 package com.tvplus.ui;
 
 import android.app.Activity;
@@ -17,7 +18,6 @@ import androidx.media3.exoplayer.*;
 import androidx.media3.common.TrackGroup;
 import androidx.media3.exoplayer.source.TrackGroupArray;
 import androidx.media3.exoplayer.trackselection.*;
-import java.text.SimpleDateFormat;
 import java.util.*;
 
 /** Watching a channel. Upright: picture, programme, and below it the channels or the guide. Lying: only the picture and its controls. */
@@ -268,11 +268,11 @@ final class Live extends FrameLayout implements Over.Src {
         List<Over.B> l = new ArrayList<>();
         String ch = U.t("Channels", "ערוצים"), gd = U.t("Guide", "לוח שידורים"), cc = U.t("Subtitles", "כתוביות"), au = U.t("Audio", "שמע");
         if (lying()) {
-            if (all.size() > 1) l.add(new Over.B("tv", ch, () -> sheet.open(ch, channels())));
-            if (!guide().isEmpty()) l.add(new Over.B("list", gd, () -> sheet.open(gd, guide())));
+            if (all.size() > 1) l.add(new Over.B("tv", ch, () -> { schedule = false; sheet.open(ch, channels()); }));
+            if (!epg().isEmpty()) l.add(new Over.B("list", gd, () -> { sheet.open(gd, guide()); schedule = true; }));
         }
-        if (!tracks(C.TRACK_TYPE_TEXT).isEmpty()) l.add(new Over.B("subs", cc, () -> sheet.open(cc, tracks(C.TRACK_TYPE_TEXT))));
-        if (tracks(C.TRACK_TYPE_AUDIO).size() > 1) l.add(new Over.B("radio", au, () -> sheet.open(au, tracks(C.TRACK_TYPE_AUDIO))));
+        if (!tracks(C.TRACK_TYPE_TEXT).isEmpty()) l.add(new Over.B("subs", cc, () -> { schedule = false; sheet.open(cc, tracks(C.TRACK_TYPE_TEXT)); }));
+        if (tracks(C.TRACK_TYPE_AUDIO).size() > 1) l.add(new Over.B("radio", au, () -> { schedule = false; sheet.open(au, tracks(C.TRACK_TYPE_AUDIO)); }));
         if (Hooks.canSmall(a)) l.add(new Over.B("small", U.t("Small window", "חלון קטן"), () -> Hooks.small(a, shape)));
         return l;
     }
@@ -287,14 +287,14 @@ final class Live extends FrameLayout implements Over.Src {
     private List<EpgItemDto> epg() {
         return Fix.guide(current());
     }
-    private static String hm(long ms) { return new SimpleDateFormat("HH:mm", Locale.US).format(new Date(ms)); }
+    private static String hm(long ms) { return Clock.at(ms); }
     /** Name and time of what is on the screen when that is not now. */
     private String[] programme() {
         long[] s = pre.span();
         if (s == null || s[1] - s[2] < LATE) return null;
         for (EpgItemDto i : epg()) {
             long i0 = Math.min(i.start, i.end) * 1000, i1 = Math.max(i.start, i.end) * 1000;
-            if (s[2] >= i0 && s[2] < i1) return new String[]{M.clean(i.name), U.span(hm(i0), hm(i1))};
+            if (s[2] >= i0 && s[2] < i1) return new String[]{M.clean(i.name), U.span(Clock.raw(i0), Clock.raw(i1))};
         }
         return null;
     }
@@ -324,26 +324,23 @@ final class Live extends FrameLayout implements Over.Src {
         return l;
     }
 
+    /** What the schedule shows of a channel; asks again when more of it has arrived. */
     private List<Sheet.Item> guide() {
         List<Sheet.Item> l = new ArrayList<>();
-        long[] s = pre.span();
-        long now = System.currentTimeMillis() / 1000, here = s == null || s[1] - s[2] < LATE ? now : s[2] / 1000;
-        SimpleDateFormat d = new SimpleDateFormat("EEEE", U.he ? new Locale("iw") : Locale.ENGLISH);
-        String today = d.format(new Date());
-        for (EpgItemDto x : epg()) {
-            long a = Math.min(x.start, x.end), b = Math.max(x.start, x.end);
-            if (b <= now && (s == null || b < s[0] / 1000 - 6 * 3600)) continue;
-            // what already ran can be watched as far as the station still keeps it
-            boolean can = s != null && a < now && b > s[0] / 1000 + 60, cut = can && a < s[0] / 1000;
-            final long to = a * 1000;
-            String day = d.format(new Date(a * 1000));
-            l.add(new Sheet.Item(M.clean(x.name), (day.equals(today) ? "" : day + "  ") + U.span(hm(a * 1000), hm(b * 1000)) + (cut ? U.t("  ·  from ", "  ·  זמין מ-") + hm(s[0]) : ""), a <= here && here < b,
-                    can ? () -> { pre.seek(to); if (!pre.playing()) pre.toggle(); over.show(true); info.tick(); } : null, can, b <= now && !can));
-            if (l.size() > 80) break;
+        final Video v = current();
+        for (Past.E e : Past.lines(v, pre.span(), arrived)) {
+            final long to = e.from * 1000;
+            Sheet.Item i = new Sheet.Item(e.title, e.sub, e.on, e.can ? () -> { pre.seek(to); if (!pre.playing()) pre.toggle(); over.show(true); info.tick(); } : e.vod ? () -> Past.play((androidx.fragment.app.FragmentActivity) a, v, e) : null, e.can || e.vod, e.gone);
+            i.stay = e.vod;
+            l.add(i);
         }
         if (l.isEmpty() && !lying()) l.add(new Sheet.Item(U.t("There is no guide for this channel", "אין לוח שידורים לערוץ הזה"), "", false, null));
         return l;
     }
+    private final Runnable later = this::swap;
+    private void swap() { if (on && tab == 1) guide.swap(guide()); if (on && sheet.open && schedule) sheet.swap(guide()); }
+    private boolean schedule;
+    private final Runnable arrived = () -> { removeCallbacks(later); postDelayed(later, 60); };
 
     // ---- under the picture ------------------------------------------------
 
