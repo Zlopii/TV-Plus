@@ -1,9 +1,9 @@
 name: Build and release
 
-# Every hour: is there a newer original app? If so rebuild TV-Plus from it, start it on an emulator, and publish it.
+# Several times a day (GitHub leaves some of them out; one a day is enough): is there a newer original app? If so rebuild TV-Plus from it, start it on an emulator, and publish it.
 # By hand (Actions > Build and release > Run workflow): rebuild the current version, e.g. after changing VERSION.
 on:
-  schedule: [{cron: '17 * * * *'}]
+  schedule: [{cron: '23 1,7,13,19 * * *'}]
   workflow_dispatch:
     inputs:
       publish: {description: 'Publish as a release', type: boolean, default: true}
@@ -23,7 +23,7 @@ jobs:
       - id: look
         env: {ORIGINAL_NEWS: '${{ vars.ORIGINAL_NEWS }}', LOOK: '1'}
         run: |
-          export SKIP=$(gh issue list --state open --json title -q '.[].title' | sed -nE 's/^Original ([0-9.]+) needs manual work$/\1/p' | sort -V | tail -1)
+          export SKIP=$(./scripts/skip.sh)
           python3 scripts/update.py vendor | tee -a "$GITHUB_OUTPUT"
 
   build:
@@ -45,7 +45,7 @@ jobs:
         id: original
         env: {ORIGINAL_NEWS: '${{ vars.ORIGINAL_NEWS }}'}
         run: |
-          export SKIP=$(gh issue list --state open --json title -q '.[].title' | sed -nE 's/^Original ([0-9.]+) needs manual work$/\1/p' | sort -V | tail -1)
+          export SKIP=$(./scripts/skip.sh)
           export ANDROID_BUILD_TOOLS=$PWD/.tools/sdk/build-tools/34.0.0
           python scripts/update.py vendor | tee -a "$GITHUB_OUTPUT"
       - name: Fetch the original this version is built on
@@ -69,11 +69,11 @@ jobs:
         run: |
           mkdir -p keystore && echo "$KEYSTORE_B64" | base64 -d > keystore/tvplus.jks && printf %s "$KEYSTORE_PASS" > keystore/password.txt
           ./build.sh tv
-          ./build.sh phone & a=$!; ./build.sh phone32 & b=$!; wait $a; wait $b
+          ./build.sh phone & a=$!; ./build.sh phone-lite & b=$!; wait $a; wait $b
       - name: Make room, and let the emulator use the hardware
         if: steps.build.outcome == 'success'
         run: |
-          rm -rf build/tv build/phone build/phone32
+          rm -rf build/tv build/phone build/phone-lite
           sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/lib/android/sdk/ndk; df -h / | tail -1
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules && sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
       - name: Start both apps on an emulator
@@ -89,9 +89,18 @@ jobs:
             git commit -am "Rebuild from original $(cat BASE)" && git push
           fi
           gh release view "original-$(cat BASE)" >/dev/null 2>&1 || gh release create "original-$(cat BASE)" vendor/original.apk --prerelease --title "Original $(cat BASE)" --notes "Input for the build, unchanged."
+          [ -z "$(git ls-remote --tags origin "$v")" ] || { echo "$v exists already"; exit 1; }
           gh release create "$v" build/TV-Plus-*.apk --target "$(git rev-parse HEAD)" --title "TV-Plus $(cat VERSION)" --latest --notes "Built from original version $(cat BASE)."
       - name: Report a version that does not fit
         if: failure() && steps.original.outputs.newer == 'true'
         run: |
           t="Original ${{ steps.original.outputs.version }} needs manual work"
-          gh issue list --state open --json title -q '.[].title' | grep -qxF "$t" || gh issue create --title "$t" --body "The automatic rebuild stopped. Nothing was published; installed apps keep working. Log: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          log="Log: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          n=$(gh issue list --state open --limit 100 --json number,title -q ".[] | select(.title==\"$t\") | .number" | head -1)
+          # a server that is down for a moment must not cost a version: it is tried three times (scripts/skip.sh)
+          if [ -n "$n" ]; then gh issue comment "$n" --body "Stopped again. $log"
+          else gh issue create --title "$t" --body "The automatic rebuild stopped and is tried again at the next looks, three times in all. Nothing was published; installed apps keep working. $log"; fi
+      - name: Close the report once the version fits
+        if: success() && steps.original.outputs.newer == 'true' && (github.event_name == 'schedule' || inputs.publish)
+        run: |
+          gh issue list --state open --limit 100 --json number,title -q '.[] | select(.title|test("^Original [0-9.]+ needs manual work$")) | .number' | while read -r n; do gh issue close "$n" --comment "Published as TV-Plus $(cat VERSION)."; done

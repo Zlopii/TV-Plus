@@ -37,7 +37,7 @@ public final class Hooks {
             root.addView(s, new ViewGroup.LayoutParams(-1, -1));
             if (f.getView() != null) f.getView().setVisibility(View.GONE);
             for (int i = 0; i < root.getChildCount(); i++) if (root.getChildAt(i) != s) root.getChildAt(i).setVisibility(View.GONE);
-            if (h.type == Host.HOME) home = true;
+            if (h.type == Host.HOME) { home = true; Auto.home(a); }
             if (h.type == Host.SEARCH) {
                 // its hidden microphone button would take the remote away from the keyboard
                 if (f.getView() instanceof ViewGroup) ((ViewGroup) f.getView()).setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);

@@ -147,7 +147,7 @@ final class Deck extends FrameLayout {
     private VideoPlayerGlue glue() { return (VideoPlayerGlue) get("mPlayerGlue"); }
     private ExoPlayer exo() { Object o = get("mPlayer"); return o instanceof ExoPlayer ? (ExoPlayer) o : null; }
 
-    private boolean playing() { ExoPlayer p = exo(); if (p != null) return p.getPlayWhenReady(); VideoPlayerGlue g = glue(); return g != null && g.isPlaying(); }
+    boolean playing() { ExoPlayer p = exo(); if (p != null) return p.getPlayWhenReady(); VideoPlayerGlue g = glue(); return g != null && g.isPlaying(); }
     /** While a film waits for the net its player says 0. */
     private long held;
     private long at() {

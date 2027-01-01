@@ -12,7 +12,7 @@ import java.net.*;
 import org.json.*;
 
 /**
- * The update button beside the settings. TV-Plus cannot take over the original app's file by itself: the project's robot rebuilds
+ * The update button beside the settings; Auto does the same once a day by itself. TV-Plus cannot take over the original app's file by itself: the project's robot rebuilds
  * TV-Plus from every new original (see docs/UPDATES.md) and publishes the result. This fetches and installs it, and says so when the
  * original is ahead and the new TV-Plus is not ready yet. Android itself refuses a file that is not signed with the same key.
  */
@@ -23,7 +23,6 @@ final class Update {
     private final Handler h = new Handler(Looper.getMainLooper());
     private AlertDialog d;
     private volatile boolean stop;
-    private String repo = "", token = "", file = "", base = "", api = "";
 
     private Update(Activity a) { this.a = a; }
 
@@ -31,6 +30,13 @@ final class Update {
         if (now != null && now.d != null && now.d.isShowing()) return;
         now = new Update(a);
         now.check();
+    }
+
+    /** A version that Home has found by itself (Auto). */
+    static void offer(Activity a, News n) {
+        if (now != null && now.d != null && now.d.isShowing()) return;
+        now = new Update(a);
+        now.found(n);
     }
 
     static String mine(Context c) { try { return c.getPackageManager().getPackageInfo(c.getPackageName(), 0).versionName; } catch (Throwable e) { return "0"; } }
@@ -75,33 +81,12 @@ final class Update {
         new Thread(() -> {
             try {
                 if (!Fix.online()) { bad(Fix.offline(), this::check); return; }
-                ByteArrayOutputStream o = new ByteArrayOutputStream();
-                try (InputStream in = a.getAssets().open("tvplus/update.json")) { copy(in, o, null); }
-                JSONObject c = new JSONObject(o.toString("UTF-8"));
-                repo = c.optString("repo"); token = c.optString("token"); file = c.optString("file"); base = c.optString("base"); api = c.optString("api", "https://api.github.com/");
-                String mine = mine(a), orig = original();
-                boolean ahead = orig != null && compare(orig, base) > 0;
-                String have = U.t("TV-Plus ", "TV-Plus ") + mine;
-                if (repo.isEmpty()) {
-                    if (stop) return;
-                    if (orig == null) { bad(U.t("The version could not be checked right now.", "לא הצלחנו לבדוק את הגרסה כרגע."), this::check); return; }
-                    show(ahead ? have + "\n\n" + waiting(orig) : have + "\n\n" + U.t("No newer original to update from.", "אין גרסה חדשה של original לעדכן ממנה."), U.t("OK", "אישור"), null, null);
-                    return;
-                }
-                HttpURLConnection u = get(api + "repos/" + repo + "/releases/latest", "application/vnd.github+json");
-                if (u.getResponseCode() == 404) { u.disconnect(); if (!stop) show(have + "\n\n" + (ahead ? waiting(orig) : U.t("You have the newest version.", "יש לך את הגרסה החדשה ביותר.")), U.t("OK", "אישור"), null, null); return; }
-                if (u.getResponseCode() != 200) throw new IOException("releases " + u.getResponseCode());
-                o.reset();
-                try (InputStream in = u.getInputStream()) { copy(in, o, null); }
-                JSONObject r = new JSONObject(o.toString("UTF-8"));
-                String v = r.optString("tag_name").replaceFirst("^v", ""), link = null;
-                long size = 0;
-                JSONArray l = r.optJSONArray("assets");
-                for (int i = 0; l != null && i < l.length(); i++) if (file.equals(l.getJSONObject(i).optString("name"))) { link = l.getJSONObject(i).getString("url"); size = l.getJSONObject(i).optLong("size"); }
+                News n = look(a);
                 if (stop) return;
-                if (link == null || compare(v, mine) <= 0) { show(have + "\n\n" + (ahead ? waiting(orig) : U.t("You have the newest version.", "יש לך את הגרסה החדשה ביותר.")), U.t("OK", "אישור"), null, null); return; }
-                final String at = link; final long n = size;
-                show(U.t("TV-Plus " + v + " is ready", "TV-Plus " + v + " מוכנה") + "\n" + U.t("You have ", "מותקנת אצלך ") + mine + " · \u200e" + (n >> 20) + " MB\u200e", U.t("Update", "עדכון"), () -> fetch(at, n, v), U.t("Later", "אחר כך"));
+                String have = "TV-Plus " + n.mine;
+                if (n.newer()) found(n);
+                else if (n.own || n.orig != null) show(have + "\n\n" + (n.ahead() ? waiting(n.orig) : n.own ? U.t("You have the newest version.", "יש לך את הגרסה החדשה ביותר.") : U.t("No newer original to update from.", "אין גרסה חדשה של original לעדכן ממנה.")), U.t("OK", "אישור"), null, null);
+                else bad(U.t("The version could not be checked right now.", "לא הצלחנו לבדוק את הגרסה כרגע."), this::check);
             } catch (Throwable e) {
                 Hooks.log(e);
                 bad(U.t("Could not check for updates. Is the internet connected?", "לא הצלחתי לבדוק אם יש עדכון. יש חיבור לאינטרנט?"), this::check);
@@ -109,10 +94,46 @@ final class Update {
         }, "update").start();
     }
 
+    private void found(News n) {
+        show(U.t("TV-Plus " + n.v + " is ready", "TV-Plus " + n.v + " מוכנה") + "\n" + U.t("You have ", "מותקנת אצלך ") + n.mine + " · \u200e" + (n.size >> 20) + " MB\u200e", U.t("Update", "עדכון"), () -> fetch(n), U.t("Later", "אחר כך"));
+    }
+
+    /** What there is at the moment: our own newest release and the original's version number. */
+    static final class News {
+        String mine, orig, v, link, base = "";
+        private String api, token;
+        long size;
+        /** False: this build has no place of its own to look. */
+        boolean own;
+        boolean newer() { return link != null && compare(v, mine) > 0; }
+        boolean ahead() { return orig != null && compare(orig, base) > 0; }
+    }
+
+    static News look(Context a) throws Exception {
+        News n = new News();
+        ByteArrayOutputStream o = new ByteArrayOutputStream();
+        try (InputStream in = a.getAssets().open("tvplus/update.json")) { copy(in, o, null); }
+        JSONObject c = new JSONObject(o.toString("UTF-8"));
+        String repo = c.optString("repo"), file = c.optString("file");
+        n.token = c.optString("token"); n.base = c.optString("base"); n.api = c.optString("api", "https://api.github.com/");
+        n.mine = mine(a); n.orig = original(); n.own = !repo.isEmpty();
+        if (!n.own) return n;
+        HttpURLConnection u = get(n, n.api + "repos/" + repo + "/releases/latest", "application/vnd.github+json");
+        if (u.getResponseCode() == 404) { u.disconnect(); return n; }
+        if (u.getResponseCode() != 200) throw new IOException("releases " + u.getResponseCode());
+        o.reset();
+        try (InputStream in = u.getInputStream()) { copy(in, o, null); }
+        JSONObject r = new JSONObject(o.toString("UTF-8"));
+        n.v = r.optString("tag_name").replaceFirst("^v", "");
+        JSONArray l = r.optJSONArray("assets");
+        for (int i = 0; l != null && i < l.length(); i++) if (file.equals(l.getJSONObject(i).optString("name"))) { n.link = l.getJSONObject(i).getString("url"); n.size = l.getJSONObject(i).optLong("size"); }
+        return n;
+    }
+
     private static String waiting(String v) { return U.t("original " + v + " is out. TV-Plus will offer it here once it has been adapted.", "יצאה original " + v + ". העדכון יופיע כאן אחרי שהוא יותאם ל-TV-Plus."); }
 
     /** Newest version of the original app, from the news it publishes itself. */
-    private String original() {
+    private static String original() {
         try {
             String s = com.example.idan.box.Utils.getServerversion();
             HttpURLConnection u = (HttpURLConnection) new URL(com.example.idan.box.Utils.getUpdateVersionUrl()).openConnection();
@@ -126,16 +147,16 @@ final class Update {
         } catch (Throwable e) { Hooks.log(e); return null; }
     }
 
-    private HttpURLConnection get(String at, String accept) throws IOException {
+    private static HttpURLConnection get(News n, String at, String accept) throws IOException {
         HttpURLConnection u = (HttpURLConnection) new URL(at).openConnection();
         u.setConnectTimeout(10000); u.setReadTimeout(20000);
         u.setInstanceFollowRedirects(false);
         u.setRequestProperty("User-Agent", "TV-Plus");
-        if (at.startsWith(api)) { u.setRequestProperty("Accept", accept); if (!token.isEmpty()) u.setRequestProperty("Authorization", "Bearer " + token); }
+        if (at.startsWith(n.api)) { u.setRequestProperty("Accept", accept); if (!n.token.isEmpty()) u.setRequestProperty("Authorization", "Bearer " + n.token); }
         return u;
     }
 
-    private interface Step { void done(long n) throws IOException; }
+    interface Step { void done(long n) throws IOException; }
     private static void copy(InputStream in, OutputStream out, Step s) throws IOException {
         byte[] b = new byte[1 << 16];
         long all = 0;
@@ -152,52 +173,59 @@ final class Update {
         }, 1000);
     }
 
-    private void fetch(String link, long size, String v) {
+    private void fetch(News n) {
         if (Build.VERSION.SDK_INT >= 26 && !a.getPackageManager().canRequestPackageInstalls()) {
             show(U.t("Android first needs your permission: allow TV-Plus to install apps, then come back.", "קודם צריך אישור של אנדרואיד: לאפשר ל-TV-Plus להתקין אפליקציות, ואז לחזור לכאן."), U.t("Open settings", "פתיחת ההגדרות"), () -> {
                 for (Intent i : new Intent[]{new Intent("android.settings.MANAGE_UNKNOWN_APP_SOURCES", Uri.parse("package:" + a.getPackageName())), new Intent("android.settings.MANAGE_UNKNOWN_APP_SOURCES"), new Intent("android.settings.SECURITY_SETTINGS"), new Intent("android.settings.SETTINGS")})
-                    try { a.startActivity(i); wait(() -> fetch(link, size, v), 300); return; } catch (Throwable e) { Hooks.log("no page " + i.getAction()); }
+                    try { a.startActivity(i); wait(() -> fetch(n), 300); return; } catch (Throwable e) { Hooks.log("no page " + i.getAction()); }
             }, U.t("Cancel", "ביטול"));
             return;
         }
         stop = false;
         show(U.t("Downloading… 0%", "מוריד… 0%"), null, null, U.t("Cancel", "ביטול"));
         new Thread(() -> {
-            PackageInstaller pi = a.getPackageManager().getPackageInstaller();
-            int id = -1;
             try {
-                for (PackageInstaller.SessionInfo s : pi.getMySessions()) try { pi.abandonSession(s.getSessionId()); } catch (Throwable ignored) { }
-                HttpURLConnection u = get(link, "application/octet-stream");
-                for (int i = 0; i < 5 && u.getResponseCode() / 100 == 3; i++) { String to = new URL(u.getURL(), u.getHeaderField("Location")).toString(); u.disconnect(); u = get(to, "*/*"); }
-                if (u.getResponseCode() != 200) throw new IOException("file " + u.getResponseCode());
-                PackageInstaller.SessionParams p = new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
-                p.setAppPackageName(a.getPackageName());
-                if (size > 0) p.setSize(size);
-                id = pi.createSession(p);
-                try (PackageInstaller.Session s = pi.openSession(id)) {
-                    final long[] seen = {-1, 0};
-                    try (InputStream in = u.getInputStream(); OutputStream out = s.openWrite("tvplus", 0, size > 0 ? size : -1)) {
-                        copy(in, out, n -> {
-                            if (stop) throw new InterruptedIOException();
-                            seen[1] = n;
-                            long k = size > 0 ? n * 100 / size : 0;
-                            if (k != seen[0]) { seen[0] = k; text(U.t("Downloading… ", "מוריד… ") + k + "%"); }
-                        });
-                        s.fsync(out);
-                    }
-                    if (size > 0 && seen[1] != size) throw new IOException("short file " + seen[1] + " of " + size);
-                    text(U.t("Installing…", "מתקין…"));
-                    listen();
-                    PendingIntent done = PendingIntent.getBroadcast(a, id, new Intent(ACTION).setPackage(a.getPackageName()), Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_UPDATE_CURRENT | 0x02000000 : PendingIntent.FLAG_UPDATE_CURRENT);
-                    s.commit(done.getIntentSender());
-                }
+                final long[] seen = {-1};
+                int id = load(a, n, x -> {
+                    if (stop) throw new InterruptedIOException();
+                    long k = n.size > 0 ? x * 100 / n.size : 0;
+                    if (k != seen[0]) { seen[0] = k; text(U.t("Downloading… ", "מוריד… ") + k + "%"); }
+                });
+                text(Auto.quiet(a) ? U.t("Installing… TV-Plus will close. You can open it again right away.", "מתקין… TV-Plus תיסגר, ואפשר לפתוח אותה שוב מיד.") : U.t("Installing…", "מתקין…"));
+                listen();
+                commit(a, id, ACTION);
             } catch (Throwable e) {
-                if (id >= 0) try { pi.abandonSession(id); } catch (Throwable ignored) { }
                 if (stop) return;
                 Hooks.log(e);
-                bad(U.t("The download did not finish.", "ההורדה לא הושלמה."), () -> fetch(link, size, v));
+                bad(U.t("The download did not finish.", "ההורדה לא הושלמה."), () -> fetch(n));
             }
         }, "update").start();
+    }
+
+    /** Downloads a version into an installation that only has to be confirmed; returns its number. */
+    static int load(Context c, News n, Step step) throws IOException {
+        PackageInstaller pi = c.getPackageManager().getPackageInstaller();
+        for (PackageInstaller.SessionInfo s : pi.getMySessions()) try { pi.abandonSession(s.getSessionId()); } catch (Throwable ignored) { }
+        HttpURLConnection u = get(n, n.link, "application/octet-stream");
+        for (int i = 0; i < 5 && u.getResponseCode() / 100 == 3; i++) { String to = new URL(u.getURL(), u.getHeaderField("Location")).toString(); u.disconnect(); u = get(n, to, "*/*"); }
+        if (u.getResponseCode() != 200) throw new IOException("file " + u.getResponseCode());
+        PackageInstaller.SessionParams p = new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
+        p.setAppPackageName(c.getPackageName());
+        if (n.size > 0) p.setSize(n.size);
+        if (Build.VERSION.SDK_INT >= 31) p.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED);
+        int id = pi.createSession(p);
+        try (PackageInstaller.Session s = pi.openSession(id)) {
+            final long[] got = {0};
+            try (InputStream in = u.getInputStream(); OutputStream out = s.openWrite("tvplus", 0, n.size > 0 ? n.size : -1)) { copy(in, out, x -> { got[0] = x; step.done(x); }); s.fsync(out); }
+            if (n.size > 0 && got[0] != n.size) throw new IOException("short file " + got[0] + " of " + n.size);
+        } catch (Throwable e) { try { pi.abandonSession(id); } catch (Throwable ignored) { } throw e; }
+        return id;
+    }
+
+    static void commit(Context c, int id, String answer) throws IOException {
+        try (PackageInstaller.Session s = c.getPackageManager().getPackageInstaller().openSession(id)) {
+            s.commit(PendingIntent.getBroadcast(c, id, new Intent(answer).setPackage(c.getPackageName()), Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_UPDATE_CURRENT | 0x02000000 : PendingIntent.FLAG_UPDATE_CURRENT).getIntentSender());
+        }
     }
 
     private static BroadcastReceiver ear;

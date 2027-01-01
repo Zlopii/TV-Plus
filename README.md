@@ -14,9 +14,9 @@ Get the file for your device from the [latest release](../../releases/latest).
 |---|---|---|
 | Android TV, Google TV, TV boxes | `TV-Plus-tv.apk` | Android 7 or newer |
 | Phones and tablets | `TV-Plus-phone.apk` | Android 7 or newer, 64-bit |
-| Older 32-bit phones | `TV-Plus-phone32.apk` | Android 7 or newer |
+| **Lite:** old and weak phones | `TV-Plus-phone-lite.apk` | Android 7 or newer, 32-bit |
 
-Open the file on the device and allow installing from that source when Android asks. If the phone version answers "App not installed", take the 32-bit file.
+Open the file on the device and allow installing from that source when Android asks. If the phone version answers "App not installed", take the other phone file.
 
 ## What it does
 
@@ -25,7 +25,7 @@ Open the file on the device and allow installing from that source when Android a
 - **Made for the device.** The TV version needs only the arrow keys, OK and BACK. The phone version has gestures, full screen by turning the phone, and a small floating window.
 - **Radio in the background** with controls in the notification.
 - **Your own lists.** Add M3U addresses under IPTV.
-- **Update button** beside the settings at the bottom of Home. See [how updates work](docs/UPDATES.md).
+- **Updates itself** once a day, and has an update button beside the settings at the bottom of Home. See [how updates work](docs/UPDATES.md).
 
 The interface is in Hebrew, right to left.
 
@@ -35,7 +35,7 @@ The repository holds the TV-Plus screens, players and patches. The original app 
 
 ```bash
 ./scripts/tools.sh        # fetches the build tools once
-./build.sh phone          # or: tv, phone32
+./build.sh phone          # or: tv, phone-lite
 ```
 
 Details, including the signing key and where the original file goes, are in [docs/BUILDING.md](docs/BUILDING.md).

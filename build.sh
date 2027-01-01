@@ -1,9 +1,9 @@
 #!/bin/bash
-# Builds TV-Plus from the original APK.  Usage: ./build.sh tv|phone|phone32     (see docs/BUILDING.md)
-#   tv       televisions and boxes, 32 and 64 bit      phone  phones of the last years, 64 bit      phone32  older phones
+# Builds TV-Plus from the original APK.  Usage: ./build.sh tv|phone|phone-lite     (see docs/BUILDING.md)
+#   tv       televisions and boxes, 32 and 64 bit      phone  phones of the last years, 64 bit      phone-lite  older phones
 set -e -o pipefail
-KIND=${1:?usage: build.sh tv|phone|phone32}
-case $KIND in tv) ABIS=arm64-v8a,armeabi-v7a; UI=tv;; phone) ABIS=arm64-v8a; UI=phone;; phone32) ABIS=armeabi-v7a; UI=phone;; *) echo "tv, phone or phone32?"; exit 1;; esac
+KIND=${1:?usage: build.sh tv|phone|phone-lite}
+case $KIND in tv) ABIS=arm64-v8a,armeabi-v7a; UI=tv;; phone) ABIS=arm64-v8a; UI=phone;; phone-lite) ABIS=armeabi-v7a; UI=phone;; *) echo "tv, phone or phone-lite?"; exit 1;; esac
 cd "$(dirname "$0")"; P=$(pwd -W 2>/dev/null || pwd)
 [ -f local.env ] && . ./local.env
 : "${ANDROID_SDK:?set ANDROID_SDK in local.env}" "${APKTOOL_JAR:?}" "${R8_JAR:?}" "${DEX2JAR_LIB:?}" "${LIBS:?run scripts/tools.sh again}" "${KEYSTORE:?}" "${KEYSTORE_PASS_FILE:?}"

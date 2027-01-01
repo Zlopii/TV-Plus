@@ -15,6 +15,10 @@ def manifest(s):
         i=s.index('<activity ',s.index('<application')); i=s.rindex('<activity ',0,s.index('android:name="com.example.idan.box.ui.MainActivity"'))
         j=s.index('</activity>',i); f=re.search(r'\s*<intent-filter>(?:(?!</intent-filter>).)*LEANBACK_LAUNCHER.*?</intent-filter>',s[i:j],re.S); assert f
         s=s[:i]+'<activity android:exported="true" android:name="com.tvplus.ui.Open" android:screenOrientation="landscape" android:theme="@style/TvpOpen">'+f.group(0)+'\n        </activity>\n        '+s[i:i+f.start()]+s[i+f.end():]
+    # the daily look for a new version, and Android 12's leave to install it without a question
+    if 'com.tvplus.ui.Auto' not in s: s=s.replace('    </application>','        <service android:exported="false" android:name="com.tvplus.ui.Auto" android:permission="android.permission.BIND_JOB_SERVICE"/>\n    </application>')
+    if 'UPDATE_PACKAGES_WITHOUT' not in s: s=s.replace('    <uses-permission ','    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION"/>\n    <uses-permission ',1)
+    assert 'com.tvplus.ui.Auto' in s and 'UPDATE_PACKAGES_WITHOUT' in s and 'REQUEST_INSTALL_PACKAGES' in s and 'RECEIVE_BOOT_COMPLETED' in s
     return s
 sub(A+'/AndroidManifest.xml',manifest)
 sub(glob.glob(A+"/smali*/com/example/idan/box/Utils.smali")[0][:-len("Utils.smali")].replace("\\","/")+'BuildConfig.smali',lambda s:s.replace(OLD,NEW))

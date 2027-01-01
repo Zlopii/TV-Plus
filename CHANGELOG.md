@@ -1,5 +1,11 @@
 # Changes
 
+## 2.1.0
+
+**New**
+- TV-Plus updates itself. Once a day it looks for a new version, also while it is closed, and installs it when nobody is using it. Android 12 and newer need one permission for that, the first time. Older versions of Android ask on Home.
+- The file for old and weak phones is called TV-Plus-phone-lite.
+
 ## 2.0.2
 
 **Fixed**
