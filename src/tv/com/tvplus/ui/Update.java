@@ -200,20 +200,59 @@ final class Update {
     static int load(Context c, News n, Step step) throws IOException {
         PackageInstaller pi = c.getPackageManager().getPackageInstaller();
         for (PackageInstaller.SessionInfo s : pi.getMySessions()) try { pi.abandonSession(s.getSessionId()); } catch (Throwable ignored) { }
-        HttpURLConnection u = get(n.link, "*/*");
-        for (int i = 0; i < 5 && u.getResponseCode() / 100 == 3; i++) { String to = new URL(u.getURL(), u.getHeaderField("Location")).toString(); u.disconnect(); u = get(to, "*/*"); }
-        if (u.getResponseCode() != 200) throw new IOException("file " + u.getResponseCode());
         PackageInstaller.SessionParams p = new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
         p.setAppPackageName(c.getPackageName());
         if (n.size > 0) p.setSize(n.size);
         if (Build.VERSION.SDK_INT >= 31) p.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED);
         int id = pi.createSession(p);
         try (PackageInstaller.Session s = pi.openSession(id)) {
-            final long[] got = {0};
-            try (InputStream in = u.getInputStream(); OutputStream out = s.openWrite("tvplus", 0, n.size > 0 ? n.size : -1)) { copy(in, out, x -> { got[0] = x; step.done(x); }); s.fsync(out); }
-            if (n.size > 0 && got[0] != n.size) throw new IOException("short file " + got[0] + " of " + n.size);
+            try (OutputStream out = s.openWrite("tvplus", 0, n.size > 0 ? n.size : -1)) { whole(n, out, step); s.fsync(out); }
         } catch (Throwable e) { try { pi.abandonSession(id); } catch (Throwable ignored) { } throw e; }
         return id;
+    }
+
+    /** Not the connection's fault: cancelled, or no room. Another try would not help. */
+    private static final class End extends IOException { End(IOException e) { super(e); } }
+
+    /** The whole file, even over a bad connection: one that stops or breaks is opened again and goes on where it was. */
+    private static void whole(News n, OutputStream out, Step step) throws IOException {
+        long at = 0, size = n.size;
+        for (int bad = 0; ; ) {
+            long from = at;
+            HttpURLConnection u = null;
+            try {
+                try { step.done(at); } catch (IOException e) { throw new End(e); }
+                u = file(n.link, at);
+                int code = u.getResponseCode();
+                if (code != (at > 0 ? 206 : 200)) throw new IOException("file " + code);
+                if (size <= 0) size = u.getContentLengthLong();
+                try (InputStream in = u.getInputStream()) {
+                    byte[] b = new byte[1 << 16];
+                    for (int k; (k = in.read(b)) > 0; ) {
+                        try { out.write(b, 0, k); at += k; step.done(at); } catch (IOException e) { throw new End(e); }
+                    }
+                }
+                if (size > 0 && at < size) throw new IOException("only " + at + " of " + size);
+                if (size > 0 && at > size) throw new End(new IOException(at + " of " + size));
+                return;
+            } catch (End e) { throw e; } catch (IOException e) {
+                Hooks.log("update at " + at + ": " + e);
+                bad = at > from ? 1 : bad + 1;
+                if (bad > 6) throw e;
+                try { Thread.sleep(1500L * bad); } catch (InterruptedException x) { throw new End(new InterruptedIOException()); }
+            } finally { if (u != null) u.disconnect(); }
+        }
+    }
+    private static HttpURLConnection file(String at, long from) throws IOException {
+        for (int i = 0; ; i++) {
+            HttpURLConnection u = get(at, "*/*");
+            // as it is, so that its length and the place to go on from mean the file itself
+            u.setRequestProperty("Accept-Encoding", "identity");
+            if (from > 0) u.setRequestProperty("Range", "bytes=" + from + "-");
+            if (i == 5 || u.getResponseCode() / 100 != 3) return u;
+            at = new URL(u.getURL(), u.getHeaderField("Location")).toString();
+            u.disconnect();
+        }
     }
 
     static void commit(Context c, int id, String answer) throws IOException {

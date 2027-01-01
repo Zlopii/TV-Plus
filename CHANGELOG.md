@@ -1,5 +1,10 @@
 # Changes
 
+## 2.4.1
+
+**Fixed**
+- An update over a weak connection finishes by itself: a download that stops or breaks goes on from where it was, instead of asking to start over.
+
 ## 2.4.0
 
 **New**
