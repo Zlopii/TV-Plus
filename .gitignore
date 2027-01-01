@@ -1,8 +1,7 @@
 .tools/
 keystore/
 build/
-vendor/*
-!vendor/README.md
+vendor/
 local.env
 *.jks
 *.keystore
@@ -11,3 +10,4 @@ password.txt
 __pycache__/
 node_modules/
 
+notes/

@@ -54,7 +54,7 @@ Open the file on the device and allow the installation when Android asks. If a p
 - **Made for the device.** On a television the arrows, OK and BACK are enough. On a phone there are gestures, full screen by turning it, and a small floating window.
 - **Radio in the background**, with controls in the notification (phone).
 - **Your own lists.** Add M3U addresses under IPTV.
-- **Updates itself** once a day. See [how updates work](docs/UPDATES.md).
+- **Updates itself** once a day. Settings, lists and watched marks stay.
 
 <p align="center">
 <img src="docs/img/phone-home.webp" alt="Home on a phone" width="32%">
@@ -67,25 +67,4 @@ Open the file on the device and allow the installation when Android asks. If a p
 <img src="docs/img/tv-player.webp" alt="The player on a television, with the timeline of the channel" width="49%">
 </p>
 
-### Building it yourself
-
-This repository holds the TV-Plus screens, the players and the changes to the original app. The original app is not part of it.
-
-```bash
-./scripts/tools.sh        # fetches the build tools, once
-./build.sh tv             # or: phone, phone-lite
-```
-
-The rest, including the signing key and where the original app goes, is in [docs/BUILDING.md](docs/BUILDING.md). What changed in each version is in the [changelog](CHANGELOG.md).
-
-| Folder | Holds |
-|---|---|
-| `src/tv` | Screens and player for televisions, and everything both versions share |
-| `src/phone` | Files that replace the television ones of the same name on phones |
-| `scripts` | The steps that change the original app |
-| `art`, `assets` | Logo, banner, fonts and channel logos |
-| `docs` | Building and updating |
-
-### Where it comes from
-
-TV-Plus is an unofficial rework of the app original and is not connected to its maker. The code that finds and loads channels and programmes, and the list of servers it reads, are the work of original's maker. TV-Plus hosts no channels, films or programmes. Names and logos of channels and stations belong to their owners. Like original, it is meant for personal use.
+What changed in each version is in the [changelog](CHANGELOG.md).

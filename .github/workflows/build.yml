@@ -21,7 +21,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - id: look
-        env: {ORIGINAL_NEWS: '${{ vars.ORIGINAL_NEWS }}', LOOK: '1'}
+        env: {ORIGINAL_NEWS: '${{ secrets.ORIGINAL_NEWS }}', LOOK: '1'}
         run: |
           export SKIP=$(./scripts/skip.sh)
           python3 scripts/update.py vendor | tee -a "$GITHUB_OUTPUT"
@@ -43,7 +43,7 @@ jobs:
         run: ./scripts/tools.sh
       - name: Look for a newer original
         id: original
-        env: {ORIGINAL_NEWS: '${{ vars.ORIGINAL_NEWS }}', FETCH: "${{ github.event_name == 'workflow_dispatch' && 'always' || '' }}"}
+        env: {ORIGINAL_NEWS: '${{ secrets.ORIGINAL_NEWS }}', FETCH: "${{ github.event_name == 'workflow_dispatch' && 'always' || '' }}"}
         run: |
           export SKIP=$(./scripts/skip.sh)
           export ANDROID_BUILD_TOOLS=$PWD/.tools/sdk/build-tools/34.0.0
@@ -54,9 +54,9 @@ jobs:
           echo '${{ steps.original.outputs.version }}' > BASE; stat -c %s vendor/original.apk > BASE-SIZE
           python - <<'P'
           v=[int(x) for x in open('VERSION').read().split('.')]; v[1]+=1; v[2]=0; n='.'.join(map(str,v)); open('VERSION','w').write(n+'\n')
-          s=open('CHANGELOG.md',encoding='utf8').read(); new='## '+n+'\n\nBuilt on original '+open('BASE').read().strip()+'.\n'
+          s=open('CHANGELOG.md',encoding='utf8').read(); new='## '+n+'\n'
           # what was waiting under "Next" goes out with it
-          open('CHANGELOG.md','w',encoding='utf8').write(s.replace('## Next\n',new,1) if '## Next\n' in s else s.replace('# Changes\n','# Changes\n\n'+new,1))
+          open('CHANGELOG.md','w',encoding='utf8').write(s.replace('## Next\n',new,1) if '## Next\n' in s else s.replace('# Changes\n','# Changes\n\n'+new+'\nChannels and sources brought up to date.\n',1))
           P
       - name: Build
         id: build

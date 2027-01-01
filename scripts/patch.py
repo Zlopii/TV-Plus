@@ -120,7 +120,7 @@ may('Utils',':tvp_none',empty)
 
 # ---- addresses that are plain numbers, and names the DNS on the web does not know ----
 each('names',lambda s:s if H+'->dns(' in s else re.sub(r'(    invoke-virtual \{[vp]\d+, ([vp]\d+)\}, Lokhttp3/OkHttpClient\$Builder;->dns\(Lokhttp3/Dns;\))',r'    invoke-static {\2}, '+H+r'->dns(Lokhttp3/Dns;)Lokhttp3/Dns;\n\n    move-result-object \2\n\n\1',s),
-    [B+x+'.smali' for x in ('Classes/FastWebapiSingleton','Classes/WebapiSingleton','Services/GeneralService','tv/app/originalImages') if os.path.exists(B+x+'.smali')])
+    [B+x+'.smali' for x in ('Classes/FastWebapiSingleton','Classes/WebapiSingleton','Services/GeneralService') if os.path.exists(B+x+'.smali')]+[B+'tv/app/'+K+'Images.smali'])
 
 # ---- news about a new version belong to the original app and point to its page ----
 quiet=lambda sig:lambda s:head(s,sig,'    # tvplus: no news of the other app\n    return-void\n')

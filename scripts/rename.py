@@ -1,7 +1,7 @@
 """Makes this build an app of its own, installed next to the original. Safe to run more than once."""
 import re,sys,os,shutil,glob
 A=sys.argv[1]; N=os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-OLD,NEW='original.app','app.tvplus.tv'
+NEW='app.tvplus.tv'; OLD=re.search(r'<manifest[^>]* package="([^"]+)"',open(A+'/AndroidManifest.xml',encoding='utf8').read()).group(1)
 def sub(f,fn):
     s=open(f,encoding='utf8').read(); n=fn(s)
     if n!=s: open(f,'w',encoding='utf8',newline='\n').write(n); print('renamed',os.path.relpath(f,A))
@@ -27,4 +27,4 @@ for v in ('values','values-iw'):
 # pictures are drawn by art/icon.py + art/make-icon.js
 os.makedirs(A+'/res/drawable-xhdpi',exist_ok=True)
 for a,b in (('banner','tvp_banner'),('square','tvp_icon'),('mark','tvp_mark')): shutil.copy(N+'/art/%s.png'%a,A+'/res/drawable-xhdpi/%s.png'%b)
-assert OLD not in open(A+'/AndroidManifest.xml',encoding='utf8').read()
+assert OLD==NEW or OLD not in open(A+'/AndroidManifest.xml',encoding='utf8').read()

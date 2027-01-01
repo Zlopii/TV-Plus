@@ -50,7 +50,7 @@ def plain(s):
 each('colours',code)
 each('colours of views',plain,[f for f in classes() if 'SubtitleTrackStyle' not in f])
 # cards without a picture show two letters on a colour of chance: charcoal for all
-may('tv/app/originalImages$InitialsPlaceholderDrawable','# tvplus: charcoal',lambda s:s.replace('0x3ef5c28f','0x3d75c28f    # tvplus: charcoal',1).replace('0x3eae147b','0x3e3851ec',1).replace('rem-int/lit16 p1, p1, 0x168','const/16 p1, 0xc8'))
+may('tv/app/'+K+'Images$InitialsPlaceholderDrawable','# tvplus: charcoal',lambda s:s.replace('0x3ef5c28f','0x3d75c28f    # tvplus: charcoal',1).replace('0x3eae147b','0x3e3851ec',1).replace('rem-int/lit16 p1, p1, 0x168','const/16 p1, 0xc8'))
 
 def shape(fill,r,stroke=''): return '<shape %s android:shape="rectangle"><solid android:color="'+fill+'"/><corners android:radius="'+r+'"/>'+stroke+'</shape>'
 def root(s): return X+s.replace('%s',NS,1)+'\n'
@@ -63,7 +63,7 @@ put('drawable/tvp_item.xml',X+'<selector %s><item android:state_pressed="true">%
 put('drawable/tvp_btn.xml',X+'<inset %s android:insetLeft="4dp" android:insetRight="4dp" android:insetTop="4dp" android:insetBottom="4dp"><selector><item android:state_focused="true">%s</item><item android:state_pressed="true">%s</item><item>%s</item></selector></inset>\n'%(NS,inner(shape(INK,'24dp')),inner(shape(INK,'24dp')),inner(shape('#00ffffff','24dp'))))
 put('color/tvp_btn_text.xml',X+'<selector %s><item android:state_focused="true" android:color="%s"/><item android:state_pressed="true" android:color="%s"/><item android:color="%s"/></selector>\n'%(NS,DARK,DARK,INK))
 # glass panels of the original become plain ones: no transparency to draw twice on a slow box
-OWN={'original_dialog_background':panel,'popup_glass_background':root(shape(PANEL,'12dp',LINE)),'popup_glass_selector':root(shape('#38ffffff','8dp')),
+OWN={K.lower()+'_dialog_background':panel,'popup_glass_background':root(shape(PANEL,'12dp',LINE)),'popup_glass_selector':root(shape('#38ffffff','8dp')),
      'settings_panel_glass':root(shape(PANEL,'16dp',LINE)),'bg_gradient':root(shape(BG,'0dp')),
      'dialog_item_background':X+'<selector %s><item android:state_focused="true">%s</item><item android:drawable="@android:color/transparent"/></selector>\n'%(NS,inner(shape('#38ffffff','8dp')))}
 for k,v in OWN.items():
@@ -93,9 +93,9 @@ def style(name,items,must=False):
 m=re.search(r'<activity [^>]*android:name="com\.example\.idan\.box\.ui\.MainActivity"[^>]*>',rd(A+'/AndroidManifest.xml')).group(0); THEME=re.search(r'android:theme="@style/([^"]*)"',m).group(1)
 if THEME=='TvpOpen': THEME=re.search(r'<style name="TvpOpen" parent="@style/([^"]*)"',s).group(1)
 style(THEME,{'android:windowBackground':'@color/default_background','android:colorBackground':'@color/default_background','android:alertDialogTheme':'@style/TvpDialog','android:colorAccent':ACC,'android:colorControlHighlight':'#40ffffff','android:fontFamily':'@font/tvp400'},True)
-for k in ('Theme.original.AlertDialog','Theme.original.Dialog','ThemeOverlay.original.AlertDialog'):
+for k in ('Theme.%s.AlertDialog'%K,'Theme.%s.Dialog'%K,'ThemeOverlay.%s.AlertDialog'%K):
     style(k,{'android:windowBackground':'@drawable/tvp_dialog','android:textColorPrimary':INK,'android:colorAccent':ACC,'android:colorControlHighlight':'#40ffffff','android:buttonBarButtonStyle':'@style/TvpDialogButton','android:windowTitleStyle':'@style/TvpDialogTitle','android:listChoiceBackgroundIndicator':'@drawable/tvp_item'})
-style('AppTheme.original',{'android:background':'@null','android:colorPrimary':PANEL,'android:colorAccent':ACC})
+style('AppTheme.'+K,{'android:background':'@null','android:colorPrimary':PANEL,'android:colorAccent':ACC})
 style('MyPopupMenu',{'android:popupBackground':'@drawable/tvp_popup','android:listChoiceBackgroundIndicator':'@drawable/tvp_item','android:popupMenuStyle':'@style/TvpPopup'})
 s=re.sub(r' *<style name="(TvpPopup|TvpDialog|TvpDialogButton|TvpDialogTitle|TvpOpen)".*?</style>\n','',s,flags=re.S)
 s=s.replace('</resources>','''    <style name="TvpPopup" parent="@android:style/Widget.Material.PopupMenu">

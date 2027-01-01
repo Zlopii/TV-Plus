@@ -119,11 +119,19 @@ public final class Fix {
     /** The title is about to become the programme's: this is the last moment the channel's own name is there. */
     public static void named(Video v) { if (v != null) try { M.learn(Collections.singletonList(v)); } catch (Throwable e) { Hooks.log(e); } }
 
+    /** The original's own list for a channel: from a name with a slash to the programmes still to come. */
+    private static final java.lang.reflect.Method DAY = day();
+    private static java.lang.reflect.Method day() {
+        for (java.lang.reflect.Method m : EPG_Utils.class.getDeclaredMethods()) if (m.getName().endsWith("Upcoming") && m.getParameterTypes().length == 1 && m.getParameterTypes()[0] == String.class) { m.setAccessible(true); return m; }
+        return null;
+    }
     /** Everything known about a channel's day. */
+    @SuppressWarnings("unchecked")
     static List<EpgItemDto> guide(Video v) {
         List<EpgItemDto> l = v.epgList;
         try {
-            if (v.epgId != null && v.epgId.startsWith("original/")) l = EPG_Utils.getoriginalUpcoming(v.epgId);
+            List<EpgItemDto> day = v.epgId != null && v.epgId.indexOf('/') > 0 && DAY != null ? (List<EpgItemDto>) DAY.invoke(null, v.epgId) : null;
+            if (day != null && !day.isEmpty()) l = day;
             else if (l == null || l.isEmpty()) { EPG_Utils.setEpgToChannel(v); l = v.epgList; }
         } catch (Throwable e) { Hooks.log(e); }
         return l == null ? Collections.emptyList() : l;

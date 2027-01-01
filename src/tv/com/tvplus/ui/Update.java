@@ -12,9 +12,8 @@ import java.net.*;
 import org.json.*;
 
 /**
- * The update button beside the settings; Auto does the same once a day by itself. TV-Plus cannot take over the original app's file by itself: the project's robot rebuilds
- * TV-Plus from every new original (see docs/UPDATES.md) and publishes the result. This fetches and installs it, and says so when the
- * original is ahead and the new TV-Plus is not ready yet. Android itself refuses a file that is not signed with the same key.
+ * The update button beside the settings; Auto does the same once a day by itself. Looks for the newest release, fetches and installs it.
+ * Android itself refuses a file that is not signed with the same key.
  */
 final class Update {
     private static final String ACTION = "com.tvplus.ui.INSTALL";
@@ -85,7 +84,7 @@ final class Update {
                 if (stop) return;
                 String have = "TV-Plus " + n.mine;
                 if (n.newer()) found(n);
-                else if (n.own || n.orig != null) show(have + "\n\n" + (n.ahead() ? waiting(n.orig) : n.own ? U.t("You have the newest version.", "יש לך את הגרסה החדשה ביותר.") : U.t("No newer original to update from.", "אין גרסה חדשה של original לעדכן ממנה.")), U.t("OK", "אישור"), null, null);
+                else if (n.own) show(have + "\n\n" + U.t("You have the newest version.", "יש לך את הגרסה החדשה ביותר."), U.t("OK", "אישור"), null, null);
                 else bad(U.t("The version could not be checked right now.", "לא הצלחנו לבדוק את הגרסה כרגע."), this::check);
             } catch (Throwable e) {
                 Hooks.log(e);
@@ -98,15 +97,14 @@ final class Update {
         show(U.t("TV-Plus " + n.v + " is ready", "TV-Plus " + n.v + " מוכנה") + "\n" + U.t("You have ", "מותקנת אצלך ") + n.mine + " · \u200e" + (n.size >> 20) + " MB\u200e", U.t("Update", "עדכון"), () -> fetch(n), U.t("Later", "אחר כך"));
     }
 
-    /** What there is at the moment: our own newest release and the original's version number. */
+    /** The newest release. */
     static final class News {
-        String mine, orig, v, link, base = "";
+        String mine, v, link;
         private String api, token;
         long size;
         /** False: this build has no place of its own to look. */
         boolean own;
         boolean newer() { return link != null && compare(v, mine) > 0; }
-        boolean ahead() { return orig != null && compare(orig, base) > 0; }
     }
 
     static News look(Context a) throws Exception {
@@ -115,8 +113,8 @@ final class Update {
         try (InputStream in = a.getAssets().open("tvplus/update.json")) { copy(in, o, null); }
         JSONObject c = new JSONObject(o.toString("UTF-8"));
         String repo = c.optString("repo"), file = c.optString("file");
-        n.token = c.optString("token"); n.base = c.optString("base"); n.api = c.optString("api", "https://api.github.com/");
-        n.mine = mine(a); n.orig = original(); n.own = !repo.isEmpty();
+        n.token = c.optString("token"); n.api = c.optString("api", "https://api.github.com/");
+        n.mine = mine(a); n.own = !repo.isEmpty();
         if (!n.own) return n;
         HttpURLConnection u = get(n, n.api + "repos/" + repo + "/releases/latest", "application/vnd.github+json");
         if (u.getResponseCode() == 404) { u.disconnect(); return n; }
@@ -128,23 +126,6 @@ final class Update {
         JSONArray l = r.optJSONArray("assets");
         for (int i = 0; l != null && i < l.length(); i++) if (file.equals(l.getJSONObject(i).optString("name"))) { n.link = l.getJSONObject(i).getString("url"); n.size = l.getJSONObject(i).optLong("size"); }
         return n;
-    }
-
-    private static String waiting(String v) { return U.t("original " + v + " is out. TV-Plus will offer it here once it has been adapted.", "יצאה original " + v + ". העדכון יופיע כאן אחרי שהוא יותאם ל-TV-Plus."); }
-
-    /** Newest version of the original app, from the news it publishes itself. */
-    private static String original() {
-        try {
-            String s = com.example.idan.box.Utils.getServerversion();
-            HttpURLConnection u = (HttpURLConnection) new URL(com.example.idan.box.Utils.getUpdateVersionUrl()).openConnection();
-            u.setConnectTimeout(6000); u.setReadTimeout(6000);
-            try (InputStream in = u.getInputStream()) { ByteArrayOutputStream o = new ByteArrayOutputStream(); copy(in, o, null); s = o.toString("UTF-8"); } catch (Throwable e) { Hooks.log("version news " + e); }
-            // the file is not strict JSON
-            java.util.regex.Matcher m = java.util.regex.Pattern.compile("\"(?:dropVersion|telegramVersion)\"\\s*:\\s*\"([0-9.]+)\"").matcher(s == null ? "" : s);
-            String best = null;
-            while (m.find()) if (best == null || compare(m.group(1), best) > 0) best = m.group(1);
-            return best;
-        } catch (Throwable e) { Hooks.log(e); return null; }
     }
 
     private static HttpURLConnection get(News n, String at, String accept) throws IOException {

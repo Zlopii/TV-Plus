@@ -40,7 +40,7 @@ def main():
     if (newer or again) and not os.environ.get('LOOK'):
         f=out+'/original.apk'; load(link,f)
         name,v,ok=info(f)
-        if name!='original.app' or not ok: os.remove(f); sys.exit(f'refused: {name} {v} is not signed by the maker of the original')
+        if not ok: os.remove(f); sys.exit(f'refused: {name} {v} is not signed by the maker of the original')
         print(f'the file is {v}',file=sys.stderr)
         said=v; newer=num(v)>num(base) and num(v)!=num(skip)
         if again and not newer and num(v)!=num(base): os.remove(f); sys.exit(f'the maker offers {v}, this TV-Plus needs {base}: build it on a computer that has that file')

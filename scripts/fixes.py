@@ -47,18 +47,21 @@ each('null safe',lambda s:re.sub(r'(iget-object (\w+), \w+, \S+->isPlay:Ljava/la
 
 # ---- menus of the cards ----
 def menu(s):
-    sig=re.search(r'\.method (p\w+ synthetic lambda\$onMenuItemClick\$0\(Landroid/view/MenuItem;[^)]*\)V)',s).group(1); a,b=method(s,sig); i=s.index('\n',a); K=I+'presenter/VodCardPresenter$VodCardViewHolder;'
-    s=s[:i]+'''
+    # the step that deletes a list, found by what it does: its number and what it is given change from version to version
+    sig,par=next((m.group(1),m.group(2)) for m in re.finditer(r'\.method (p\w+ synthetic lambda\$onMenuItemClick\$\d+\(([^)]*)\)V)\n(?:(?!\.end method).)*?myIPTVAsyncRemoveTask;->removeItem\(',s,re.S))
+    item='p%d'%(1+re.findall(r'L[^;]+;|[IZ]',par).index('Landroid/view/MenuItem;'))
+    a,b=method(s,sig); i=s.index('\n',a); K=I+'presenter/VodCardPresenter$VodCardViewHolder;'
+    s=s[:i]+"""
     .locals 2
 
     iget-object v0, p0, %s->mFragmentActivity:Landroidx/fragment/app/FragmentActivity;
 
     iget-object v1, p0, %s->mVideo:%s
 
-    invoke-static {p1, v0, v1}, %s->delete(Landroid/view/MenuItem;Landroidx/fragment/app/FragmentActivity;%s)V
+    invoke-static {%s, v0, v1}, %s->delete(Landroid/view/MenuItem;Landroidx/fragment/app/FragmentActivity;%s)V
 
     return-void
-'''%(K,K,G,F,G)+s[b:]
+"""%(K,K,G,item,F,G)+s[b:]
     n=[0]
     def none(m): n[0]+=1; return m.group(0)+'\n    if-nez %s, :tvp_there%d\n\n    return-void\n\n    :tvp_there%d\n'%(m.group(1),n[0],n[0])
     return re.sub(r'myIPTVAsyncRemoveTask;->getItem\(Landroid/app/Activity;Ljava/lang/String;\)Ljava/util/ArrayList;\n\s*move-result-object (\w+)\n',none,s)
@@ -118,8 +121,8 @@ for v in ('values','values-iw'):
     if t!=s: wr(f,t); print('texts',v)
 print('skipped:',len(skipped))
 def guide(s):
-    a,b=method(s,'public static getoriginalUpcoming(Ljava/lang/String;)Ljava/util/List;'); m=s[a:b]
-    m=re.sub(r'(invoke-static \{(\w+), (\w+)\}, '+I+r'EPG/originalEpgCache;->getUpcoming\(Landroid/content/Context;Ljava/lang/String;\)Ljava/util/List;\s+move-result-object )\w+\n',
+    a,b=method(s,re.search(r'public static get\w+Upcoming\(Ljava/lang/String;\)Ljava/util/List;',s).group(0)); m=s[a:b]
+    m=re.sub(r'(invoke-static \{(\w+), (\w+)\}, '+I+r'EPG/\w+EpgCache;->getUpcoming\(Landroid/content/Context;Ljava/lang/String;\)Ljava/util/List;\s+move-result-object )\w+\n',
         lambda x:x.group(1)+x.group(2)+'\n\n    invoke-static {%s, %s}, '%(x.group(2),x.group(3))+F+'->guide(Ljava/util/List;Ljava/lang/String;)Ljava/util/List;\n\n    move-result-object '+x.group(3)+'\n',m)
     return s[:a]+m+s[b:]
 may('EPG/EPG_Utils',F+'->guide(',guide)

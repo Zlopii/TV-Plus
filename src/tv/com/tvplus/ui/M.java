@@ -69,7 +69,7 @@ final class M {
         return ("videoEx".equals(v.module) ? "x" + Integer.toHexString((v.videoUrl + "").hashCode()) : "radio".equals(v.module) ? "r" + v.tag : "c" + v.id);
     }
 
-    /** The number a channel is known by. Since original 2 the id only counts the list; the number is in the tag ("09", "12x"). */
+    /** The number a channel is known by. Since base version 2 the id only counts the list; the number is in the tag ("09", "12x"). */
     private static long channel(Video v) {
         String t = v.id < 1000000 || v.tag == null ? "" : v.tag.replaceAll("[^0-9]", "");
         return t.isEmpty() || t.length() > 6 ? v.id : Long.parseLong(t);

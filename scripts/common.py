@@ -8,6 +8,7 @@ A=sys.argv[1].replace('\\','/')
 N=os.path.dirname(os.path.dirname(os.path.abspath(__file__))).replace('\\','/')
 B=glob.glob(A+'/smali*/com/example/idan/box/Utils.smali')[0].replace('\\','/')[:-len('Utils.smali')]   # the app's own classes
 I='Lcom/example/idan/box/'; H='Lcom/tvplus/ui/Hooks;'; F='Lcom/tvplus/ui/Fix;'
+K=re.search(r'<style name="AppTheme\.(\w+)"',open(A+'/res/values/styles.xml',encoding='utf8').read()).group(1)   # the name the original uses for its own themes and classes
 def rd(f): return open(f,encoding='utf8').read()
 def wr(f,s): open(f,'w',encoding='utf8',newline='\n').write(s)
 def find(name):

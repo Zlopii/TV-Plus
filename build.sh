@@ -1,5 +1,5 @@
 #!/bin/bash
-# Builds TV-Plus from the original APK.  Usage: ./build.sh tv|phone|phone-lite     (see docs/BUILDING.md)
+# Builds TV-Plus from the original APK.  Usage: ./build.sh tv|phone|phone-lite
 #   tv       televisions and boxes, 32 and 64 bit      phone  phones of the last years, 64 bit      phone-lite  older phones
 set -e -o pipefail
 KIND=${1:?usage: build.sh tv|phone|phone-lite}
@@ -26,7 +26,7 @@ STEPS="patch restyle rename"; [ $UI = phone ] && STEPS="$STEPS phone"
 for s in $STEPS fixes brand; do python scripts/$s.py "$A" > "$W/$s.log" 2>&1 || fail "$W/$s.log"; done
 python scripts/slim.py "$A" $ABIS > "$W/slim.log" 2>&1 || fail "$W/slim.log"
 mkdir -p "$A/assets"; cp -r assets/tvplus "$A/assets/"
-# where the update button looks (docs/UPDATES.md)
+# where the update button looks
 printf '{"api":"%s","repo":"%s","token":"%s","file":"TV-Plus-%s.apk","base":"%s"}\n' "${UPDATE_API:-https://api.github.com/}" "$UPDATE_REPO" "$UPDATE_TOKEN" $KIND "$(cat BASE)" > "$A/assets/tvplus/update.json"
 fi
 
