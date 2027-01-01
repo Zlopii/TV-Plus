@@ -5,7 +5,7 @@
 Built on original 2.0.00, which was rewritten from the ground up. The TV-Plus screens were moved over to it.
 
 **New, from original 2.0.00**
-- Films and series can be found on the web as well, without a Telegram sign-in. Not every source answers.
+- Films and series can be found on the web as well, without a Telegram sign-in. At the moment most of these sources refuse the app, as they do in original itself.
 - Music page with search and suggestions.
 - Famelack: television from all over the world.
 - Connecting TorBox and Trakt accounts.
