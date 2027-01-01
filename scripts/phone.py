@@ -97,3 +97,7 @@ put('drawable-anydpi-v26/tvp_icon.xml',X+'<adaptive-icon %s><background android:
 assert TV not in rd(A+'/AndroidManifest.xml')
 # on a television a card is first reached and then pressed; a finger does both at once
 each('one tap',lambda s:re.sub(r'\n    invoke-virtual \{\w+, \w+\}, '+re.escape(I)+r'tv/widget/ImageCardView;->setFocusableInTouchMode\(Z\)V\n','\n',s),classes('presenter/'))
+def tap(s):
+    m=re.search(r"\.method private static final PresenterItem\$lambda\$[\d$]+\(ZL[^;]+Presenter\$ViewHolder;[^)]*FocusRequester;[^)]*\)\S+\n    \.locals \d+\n",s)
+    return s[:m.end()]+'\n    const/4 p0, 0x0  # tvp: opens at once\n'+s[m.end():]
+may('tv/app/TvComponentsKt','# tvp: opens at once',tap)
