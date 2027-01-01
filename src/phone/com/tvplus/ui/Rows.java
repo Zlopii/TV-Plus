@@ -29,6 +29,8 @@ final class Rows extends RecyclerView.Adapter<Rows.VH> {
         int pos;
         List<Object> next;
         android.os.Parcelable place;
+        final long born = android.os.SystemClock.uptimeMillis();
+        boolean met;
 
         R(String key, String title, int kind, String icon, ListRow row, ObjectAdapter src, List<Object> items) {
             this.key = key; this.title = title; this.kind = kind; this.icon = icon; this.row = row; this.src = src; this.next = items;
@@ -72,7 +74,7 @@ final class Rows extends RecyclerView.Adapter<Rows.VH> {
             for (R o : old) if (o.key.equals(f.key) && o.title.equals(f.title)) { keep = o; break; }
             f.cards.owner = owner;
             // the click code of the app needs the current row object, so a replaced row takes over the old place
-            if (keep != null && keep.row != f.row) { f.pos = keep.pos; f.place = keep.place; f.cards.judged = keep.cards.judged; f.cards.take(keep.cards.items); if (f.kind == M.WIDE && keep.kind == M.POSTER) f.kind = M.POSTER; out.add(f); }
+            if (keep != null && keep.row != f.row) { f.met = true; f.pos = keep.pos; f.place = keep.place; f.cards.judged = keep.cards.judged; f.cards.take(keep.cards.items); if (f.kind == M.WIDE && keep.kind == M.POSTER) f.kind = M.POSTER; out.add(f); }
             else if (keep != null) { keep.next = f.next; out.add(keep); }
             else { f.cards.take(f.next); f.next = null; out.add(f); }
         }
@@ -241,6 +243,7 @@ final class Rows extends RecyclerView.Adapter<Rows.VH> {
         }
         l.r = r;
         l.invalidate();
+        if (!r.met) { r.met = true; if (android.os.SystemClock.uptimeMillis() - r.born < 500) Flow.join(l); }
     }
 
     @Override public void onViewRecycled(VH h) {

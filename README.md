@@ -65,7 +65,7 @@ Open the file on the device and allow the installation when Android asks. If a p
 
 <p align="center">
 <img src="docs/img/tv-vod.webp" alt="Catch-up on a television: the archives of the channels" width="49%">
-<img src="docs/img/tv-player.webp" alt="The player on a television, with the timeline of the channel" width="49%">
+<img src="docs/img/tv-player.webp" alt="The player on a television, with the programme that is on now" width="49%">
 </p>
 
 What changed in each version is in the [changelog](CHANGELOG.md).

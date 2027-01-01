@@ -13,7 +13,7 @@ import androidx.preference.PreferenceFragment;
 import androidx.recyclerview.widget.*;
 import java.util.*;
 
-/** The settings on a phone: a page like the others, with the options in groups. Choices open on a page of their own. */
+/** The settings on a phone: a page like the others, with the options in groups. Personalization and choices open on a page of their own. */
 final class Setup extends FrameLayout {
     /** One line of the page: the name of a group, an option or a choice. first/last round the corners of its group. */
     private static final class L { String head, about; Prefs.I i; Prefs.C c; boolean first, last; }
@@ -22,7 +22,10 @@ final class Setup extends FrameLayout {
     private PreferenceFragment page;
     private List<L> lines = new ArrayList<>();
     private Prefs.I pick;
-    private int place;
+    /** The page of personalization is open. */
+    private boolean mine;
+    private String title = "";
+    private int place, main;
     private final RecyclerView list;
     private final LinearLayoutManager lm;
     private final Tap back;
@@ -95,7 +98,7 @@ final class Setup extends FrameLayout {
     }
     @Override protected void onSizeChanged(int w, int h, int x, int y) { super.onSizeChanged(w, h, x, y); post(() -> { insets(getRootWindowInsets()); list.getAdapter().notifyDataSetChanged(); }); }
 
-    @Override protected void onDraw(Canvas c) { U.line(c, pick != null ? pick.title : U.t("Settings", "הגדרות"), name, U.px(56), getWidth() - U.px(56), top + U.px(35)); }
+    @Override protected void onDraw(Canvas c) { U.line(c, pick != null ? pick.title : mine ? title : U.t("Settings", "הגדרות"), name, U.px(56), getWidth() - U.px(56), top + U.px(35)); }
 
     /** The original builds its list a moment later. Without one the original page is shown as it is. */
     private void find(int n) {
@@ -121,6 +124,26 @@ final class Setup extends FrameLayout {
     private void build(List<Prefs.S> all) {
         List<L> l = new ArrayList<>();
         for (Prefs.S s : all) {
+            boolean own = s.key.equals("mine");
+            if (own && mine) {
+                title = s.title;
+                l.clear();
+                group(l, "", s.items, false);
+                group(l, U.t("On Home and in the tabs", "במסך הבית ובלשוניות"), s.items, true);
+                break;
+            }
+            if (own) {
+                // one line that leads to its page
+                L x = new L();
+                x.i = new Prefs.I();
+                x.i.title = s.title;
+                x.i.sub = s.about;
+                x.i.icon = s.icon;
+                x.i.act = () -> { main = Math.max(0, lm.findFirstCompletelyVisibleItemPosition()); mine = true; read(); lm.scrollToPosition(0); Flow.turn(list, true); };
+                x.first = x.last = true;
+                l.add(0, x);
+                continue;
+            }
             L h = new L();
             h.head = s.title;
             h.about = s.about;
@@ -128,6 +151,13 @@ final class Setup extends FrameLayout {
             for (int i = 0; i < s.items.size(); i++) { L x = new L(); x.i = s.items.get(i); x.first = i == 0; x.last = i == s.items.size() - 1; l.add(x); }
         }
         show(l);
+    }
+    private static void group(List<L> l, String head, List<Prefs.I> items, boolean home) {
+        int n = l.size();
+        for (Prefs.I i : items) if (i.home == home) { L x = new L(); x.i = i; l.add(x); }
+        if (l.size() == n) return;
+        l.get(n).first = l.get(l.size() - 1).last = true;
+        if (!head.isEmpty()) { L h = new L(); h.head = head; h.about = ""; l.add(n, h); }
     }
     private void choices() {
         List<L> l = new ArrayList<>();
@@ -142,10 +172,12 @@ final class Setup extends FrameLayout {
     }
 
     boolean back() {
-        if (pick == null) return false;
-        pick = null;
+        if (pick == null && !mine) return false;
+        boolean all = pick == null;
+        if (all) mine = false; else pick = null;
         read();
-        lm.scrollToPositionWithOffset(place, 0);
+        lm.scrollToPositionWithOffset(all ? main : place, 0);
+        Flow.turn(list, false);
         return true;
     }
 
@@ -159,7 +191,7 @@ final class Setup extends FrameLayout {
             }
             Prefs.I i = x.i;
             if (i == null || i.off) return;
-            if (i.kind == Prefs.PICK || i.kind == Prefs.MANY) { place = Math.max(0, lm.findFirstCompletelyVisibleItemPosition()); pick = i; choices(); lm.scrollToPosition(0); return; }
+            if (i.kind == Prefs.PICK || i.kind == Prefs.MANY) { place = Math.max(0, lm.findFirstCompletelyVisibleItemPosition()); pick = i; choices(); lm.scrollToPosition(0); Flow.turn(list, true); return; }
             Prefs.press(i);
             if (i.kind == Prefs.SWITCH) { boolean now = i.p == null ? !i.on : ((androidx.preference.TwoStatePreference) i.p).isChecked(); if (now != i.on) { i.on = now; v.flip(); } for (int d : new int[]{400, 1500}) postDelayed(read, d); }
             else soon();

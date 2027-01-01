@@ -186,6 +186,8 @@ final class M {
                 if (d != null && d.length() == 10) x.add(1, d.substring(8) + "." + d.substring(5, 7) + "." + d.substring(0, 4));
                 if (rt != null) x.add(rt + U.t(" min", " דק'"));
                 if (st != null) { image = "https://image.tmdb.org/t/p/w500" + st; backdrop = "https://image.tmdb.org/t/p/w1280" + st; }
+                // without a name of its own an episode was called the same twice
+                if (sub.equals(title)) sub = d != null && d.length() == 10 ? d.substring(8) + "." + d.substring(5, 7) + "." + d.substring(0, 4) : "";
                 String ov = str(j, "overview");
                 if (ov != null) desc = ov;
             }

@@ -229,6 +229,8 @@ public final class Hooks {
             d.setIcon(null);
             d.getWindow().setBackgroundDrawable(g);
             d.getWindow().setLayout(U.px(820), -2);
+            android.widget.TextView top = d.findViewById(d.getContext().getResources().getIdentifier("alertTitle", "id", "android"));
+            if (top != null) { top.getLayoutParams().width = -1; top.setTextDirection(U.rtl ? View.TEXT_DIRECTION_RTL : View.TEXT_DIRECTION_LTR); top.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY); top.setGravity(U.rtl ? android.view.Gravity.RIGHT : android.view.Gravity.LEFT); }
             android.widget.TextView m = d.findViewById(android.R.id.message);
             if (m != null) {
                 m.setTextSize(0, U.px(34));

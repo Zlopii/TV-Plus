@@ -66,13 +66,13 @@ final class U {
     /** One line of text, aligned to the reading start of [l, r]. */
     static void line(Canvas c, CharSequence x, TextPaint p, float l, float r, float base) {
         if (x == null || x.length() == 0) return;
-        CharSequence e = TextUtils.ellipsize(x, p, r - l, TextUtils.TruncateAt.END);
+        CharSequence e = TextUtils.ellipsize(Txt.mark(x), p, r - l, TextUtils.TruncateAt.END);
         float at = rtl ? r - p.measureText(e, 0, e.length()) : l;
         c.drawText(e, 0, e.length(), at, base, p);
     }
 
     static void center(Canvas c, CharSequence x, TextPaint p, float l, float r, float base) {
-        CharSequence e = TextUtils.ellipsize(x, p, r - l, TextUtils.TruncateAt.END);
+        CharSequence e = TextUtils.ellipsize(Txt.mark(x), p, r - l, TextUtils.TruncateAt.END);
         c.drawText(e, 0, e.length(), (l + r - p.measureText(e, 0, e.length())) / 2, base, p);
     }
 
@@ -93,12 +93,19 @@ final class U {
         return g;
     }
 
+    private static Boolean plain;
+    /** The logos of channels and stations in white instead of their own colours. */
+    static boolean plain() { if (plain == null) plain = app.getSharedPreferences("tvplus_ui", 0).getBoolean("plain_logos", false); return plain; }
+    static void plain(boolean on) { plain = on; app.getSharedPreferences("tvplus_ui", 0).edit().putBoolean("plain_logos", on).apply(); LOGOS.clear(); }
+
     static Bitmap logo(String n) {
         if (n == null) return null;
         if (LOGOS.containsKey(n)) return LOGOS.get(n);
         Bitmap b = null;
-        try (InputStream i = app.getAssets().open("tvplus/" + n + ".webp")) { b = BitmapFactory.decodeStream(i); }
-        catch (Throwable ignored) { }
+        // not every logo has a white one
+        for (String d : plain() ? new String[]{"plain/", ""} : new String[]{""}) {
+            if (b == null) try (InputStream i = app.getAssets().open("tvplus/" + d + n + ".webp")) { b = BitmapFactory.decodeStream(i); } catch (Throwable ignored) { }
+        }
         LOGOS.put(n, b);
         return b;
     }
@@ -215,6 +222,7 @@ final class U {
             case "del": return "M9 5h11a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H9l-6-7zM12 9.500l5 5M17 9.500l-5 5";
             case "space": return "M3 10v5h18v-5";
             case "down": return "M12 4v11M6.500 10L12 15.500 17.500 10M4 20h16";
+            case "palette": return "M12 3a9 9 0 0 0 0 18c1.500 0 2-1 1.500-2.200-.500-1.300.200-2.300 1.600-2.300H17a4 4 0 0 0 4-4C21 7 17 3 12 3zM7.500 12v.1M10 7.800v.1M14.600 7.800v.1";
             case "clock": return "M12 7v5.300l3.500 2.100";
             case "check": return "M4.500 12.500l5 5 10-11";
             case "mic": return "M5.500 11.500a6.500 6.500 0 0 0 13 0M12 18v3";

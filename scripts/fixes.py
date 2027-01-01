@@ -158,6 +158,17 @@ every=''.join(rd(f) for f in classes())
 for n in ('channels','sources','book'): assert F+'->'+n+'()' in every,'nobody asks for '+n
 assert not re.search(r'Utils;->(App_\w+Version|App_Strem\w+|getEpgUrl)\(\)',every) and '"%s"'%OLD not in every
 print('skipped:',len(skipped))
+
+# ---- the window that waits for the sources of a film ----
+def wait(s):
+    a,b=method(s,'protected onCreate(Landroid/os/Bundle;)V'); m=s[a:b]; i=m.rindex('    return-void')
+    return s[:a]+m[:i]+'    invoke-static {p0}, '+F+'->waiting(Landroid/app/Dialog;)V\n\n'+m[i:]+s[b:]
+may('ui/CenteredProgressDialog',F+'->waiting(',wait)
+
+# ---- Telegram: whoever closed the QR code found nothing else on the next visit ----
+TG='Tasks/Vod/Telegram/TelegramLoginActivity'
+may(TG,F+'->qr(',lambda s:head(s,'private static ask4QR()V','    invoke-static {}, '+F+'->qr()V\n'))
+may(TG,F+'->stale(',lambda s:head(s,'public onAuthorizationStateUpdated(Lorg/drinkless/tdlib/TdApi$AuthorizationState;)V',stop('invoke-static {p0, p1}, '+F+'->stale(Landroid/app/Activity;Lorg/drinkless/tdlib/TdApi$AuthorizationState;)Z','stale')))
 def guide(s):
     a,b=method(s,re.search(r'public static get\w+Upcoming\(Ljava/lang/String;\)Ljava/util/List;',s).group(0)); m=s[a:b]
     m=re.sub(r'(invoke-static \{(\w+), (\w+)\}, '+I+r'EPG/\w+EpgCache;->getUpcoming\(Landroid/content/Context;Ljava/lang/String;\)Ljava/util/List;\s+move-result-object )\w+\n',

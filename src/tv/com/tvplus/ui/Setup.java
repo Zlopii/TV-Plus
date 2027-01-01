@@ -53,7 +53,6 @@ final class Setup extends View {
         ring.setStyle(Paint.Style.STROKE);
         ring.setStrokeWidth(U.px(4));
         ring.setColor(U.INK);
-        all = Prefs.read(a, null);
         setAlpha(0);
         animate().alpha(1).setDuration(180).start();
     }

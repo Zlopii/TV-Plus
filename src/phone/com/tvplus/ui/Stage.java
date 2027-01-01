@@ -157,6 +157,7 @@ final class Stage extends FrameLayout implements Rows.Owner, Rail.Owner, Preview
         View v = veil;
         veil = null;
         Hooks.opened = true;
+        Flow.rise(grid, hero);
         v.animate().alpha(0).setDuration(300).withLayer().withEndAction(() -> removeView(v)).start();
     }
 
@@ -344,7 +345,7 @@ final class Stage extends FrameLayout implements Rows.Owner, Rail.Owner, Preview
             if (!rows.list.isEmpty()) {
                 if (busy) busy = false;
                 msg.say(null);
-                if (first) { first = false; if (host.type == Host.HOME) { Hooks.log("home after " + Hooks.age() + " ms"); post(this::enter); postDelayed(() -> { if (!ended) Pages.ahead(); }, 2500); if (keep > 0) postDelayed(() -> { if (keep < rows.cells.size()) lm.scrollToPositionWithOffset(keep, headLow()); keep = 0; }, 250); } }
+                if (first) { first = false; shape(); if (host.type != Host.HOME || veil == null) Flow.rise(grid, hero); if (host.type == Host.HOME) { Hooks.log("home after " + Hooks.age() + " ms"); post(this::enter); postDelayed(() -> { if (!ended) Pages.ahead(); }, 2500); if (keep > 0) postDelayed(() -> { if (keep < rows.cells.size()) lm.scrollToPositionWithOffset(keep, headLow()); keep = 0; }, 250); } }
                 if (top) grid.scrollToPosition(0);
             } else if (busy) msg.wait(true);
             if (watching()) live.refresh();
@@ -352,6 +353,16 @@ final class Stage extends FrameLayout implements Rows.Owner, Rail.Owner, Preview
             post(this::place);
             calm();
         } catch (Throwable x) { Hooks.log(x); postDelayed(rebuild, 400); }
+    }
+
+    /** What kinds of pages looked like when they were last open: the next one of a kind starts with that shape. */
+    private static final Map<String, int[]> SHAPES = new HashMap<>();
+    private String sort() { return a.getClass().getSimpleName() + host.type; }
+    private void shape() {
+        Rows.R r = rows.list.get(0);
+        for (Rows.R x : rows.list) if (r.kind == M.BTN) r = x;
+        if (r.kind == M.BTN) return;
+        SHAPES.put(sort(), new int[]{rows.flat ? Card.columns(r.kind, rows.wide) == 1 ? Flow.Ghost.LIST : Flow.Ghost.GRID : Flow.Ghost.ROWS, r.kind});
     }
 
     // ---- the channels on top ----------------------------------------------
@@ -699,9 +710,34 @@ final class Stage extends FrameLayout implements Rows.Owner, Rail.Owner, Preview
         Msg() { super(a); q.setStyle(Paint.Style.STROKE); q.setStrokeWidth(U.px(3.5f)); q.setStrokeCap(Paint.Cap.ROUND); q.setColor(U.ACC); }
         void wait(boolean on) { if (on && !wait) since = SystemClock.uptimeMillis(); wait = on; if (on) text = null; invalidate(); }
         void say(String s) { text = s; wait = false; invalidate(); }
+
+        private Flow.Ghost ghost;
+        private float seen;
+        private long last;
+        /** Instead of a turning circle the page shows its own shape, and that melts into what arrives. */
+        private boolean ghost(Canvas c) {
+            long now = SystemClock.uptimeMillis();
+            boolean want = wait && rows.list.isEmpty() && (host.type == Host.LIST || host.type == Host.SEARCH || host.type == Host.DETAILS && hero.getBottom() > 0);
+            if (want && ghost == null) {
+                if (!Flow.on()) return false;
+                ghost = new Flow.Ghost();
+                int[] x = SHAPES.get(sort());
+                if (x != null) { ghost.form = x[0]; ghost.kind = x[1]; }
+                else if (rows.flat && host.type == Host.LIST) { ghost.form = Flow.Ghost.LIST; ghost.kind = M.WIDE; }
+                else if (host.type == Host.DETAILS) { ghost.form = Flow.Ghost.ROWS; ghost.kind = M.WIDE; }
+            }
+            if (ghost == null) return false;
+            // a page that is there at once needs nothing in between
+            float step = Math.min(50, now - last) / (want ? 160f : 200f);
+            last = now;
+            if (!want || now - since > 90) seen = Math.max(0, Math.min(1, seen + (want ? step : -step)));
+            if (seen > 0) ghost.draw(c, getWidth(), hero != null ? hero.getBottom() : grid.getPaddingTop(), getHeight(), rows.wide, now, seen);
+            if (seen > 0) postInvalidateOnAnimation();
+            return want;
+        }
         @Override protected void onDraw(Canvas c) {
             float w = getWidth(), y = getHeight() * .46f;
-            if (wait && SystemClock.uptimeMillis() - since > 250) {
+            if (!ghost(c) && wait && a.hasWindowFocus() && SystemClock.uptimeMillis() - since > 250) {
                 float o = U.px(20);
                 if (!rows.list.isEmpty()) { q.setStyle(Paint.Style.FILL); q.setColor(0xf01a1d1f); c.drawCircle(w / 2, y, o * 1.9f, q); q.setStyle(Paint.Style.STROKE); q.setColor(U.ACC); }
                 c.drawArc(w / 2 - o, y - o, w / 2 + o, y + o, SystemClock.uptimeMillis() / 3 % 360, 250, false, q);

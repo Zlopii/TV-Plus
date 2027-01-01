@@ -40,6 +40,7 @@ public final class Hooks {
             root.addView(s, new ViewGroup.LayoutParams(-1, -1));
             if (f.getView() != null) f.getView().setVisibility(View.GONE);
             for (int i = 0; i < root.getChildCount(); i++) if (root.getChildAt(i) != s) root.getChildAt(i).setVisibility(View.GONE);
+            Flow.pages(a);
             if (h.type == Host.HOME) { home = true; Auto.home(a); }
             if (h.type == Host.SEARCH) {
                 // its hidden microphone button would take the remote away from the keyboard
@@ -283,40 +284,50 @@ public final class Hooks {
     /** The original asks whether BACK should offer to exit. */
     public static boolean header(boolean original) { return home || original; }
 
+    /** How a page is opened: with the movement of Flow where there is one, otherwise as the original does it. */
+    public static android.os.Bundle way(androidx.core.app.ActivityOptionsCompat o) { return o == null || Flow.on() ? null : o.toBundle(); }
+
     // ---- login forms ------------------------------------------------------
 
     private static final String[][] WORDS = {
             {"Server was added to list...", "הרשימה נוספה"}, {"Server was update in list...", "הרשימה עודכנה"}, {"Nickname already exist ...  ", "כבר יש רשימה בשם הזה"}, {"This source already define ...  ", "הכתובת הזאת כבר נמצאת ברשימה"},
             {"Enter iptv name and address :", "שם לבחירתך וכתובת של רשימת ערוצים (M3U)"}, {"Ok", "הוספה"}, {"Cancel", "ביטול"}, {"name", "שם"}, {"https://", "כתובת, למשל https://…"}, {"QR סריקת", "סריקת QR"},
-            {"הכנס את מספר הטלפון +(972)52 5123456", "מספר הטלפון שלך בטלגרם"}, {"הזן את הקוד אשר התקבל בטלגרם :", "הקוד שהגיע אליך בטלגרם"}, {"הזן את הסיסמה לאימות דו-שלבי :", "הסיסמה שלך לאימות דו-שלבי"}};
+            {"הזן את הקוד אשר התקבל בטלגרם :", "הקוד שהגיע אליך בטלגרם"}, {"שלח קוד שוב", "קוד חדש"}, {"הזן את הסיסמה לאימות דו-שלבי :", "הסיסמה שלך לאימות דו-שלבי"}};
     /** The original is partly English in the middle of Hebrew. */
-    private static CharSequence word(CharSequence s) { if (U.he && s != null) for (String[] w : WORDS) if (w[0].contentEquals(s)) return w[1]; return Fix.word(s); }
+    private static CharSequence word(CharSequence s) { if (U.he && s != null && s.toString().matches(".*הטלפון.*972.*")) return "מספר הטלפון שלך בטלגרם"; if (s != null) s = s.toString().replaceAll(" \\(\\d+ ספרות\\)", ""); if (U.he && s != null) for (String[] w : WORDS) if (w[0].contentEquals(s)) return w[1]; return Fix.word(s); }
 
     /** The original's login windows for phones: proper fields, the right keyboard, and a way back. */
     public static android.app.AlertDialog form(android.app.AlertDialog.Builder b) {
         final android.app.AlertDialog d = b.show();
+        final Activity a = Fix.of(b.getContext());
+        // BACK leaves the empty screen under the window too
+        d.setOnCancelListener(x -> { if (a != null) a.finish(); });
+        form(d);
+        return d;
+    }
+    /** One of these windows that is already open. */
+    public static void form(android.app.AlertDialog d) {
         try {
             U.init(d.getContext());
             U.way(d.getWindow().getDecorView());
-            final Activity a = Fix.of(b.getContext());
-            // BACK leaves the empty screen under the window too
-            d.setOnCancelListener(x -> { if (a != null) a.finish(); });
             d.setCanceledOnTouchOutside(false);
             ask(d);
             android.widget.TextView m = d.findViewById(android.R.id.message);
+            final java.util.regex.Matcher count = java.util.regex.Pattern.compile("\\((\\d+) ספרות").matcher(m == null ? "" : m.getText());
+            final int long1 = count.find() ? Integer.parseInt(count.group(1)) : 0;
             if (m != null) { m.setText(word(m.getText())); m.setTypeface(U.T[0]); m.setTextSize(0, U.px(14.5f)); m.setTextColor(U.SOFT); m.setGravity(android.view.Gravity.START); m.setPadding(U.px(24), U.px(6), U.px(24), U.px(8)); }
             int n = 0;
             for (int i : new int[]{-1, -2, -3}) { android.widget.Button x = d.getButton(i); if (x != null && x.getVisibility() == View.VISIBLE) { x.setText(word(x.getText())); n++; } }
             if (n > 2) for (int i : new int[]{-1, -2, -3}) { android.widget.Button x = d.getButton(i); x.setMinimumWidth(U.px(82)); x.setPadding(U.px(10), 0, U.px(10), 0); ((ViewGroup.MarginLayoutParams) x.getLayoutParams()).setMargins(U.px(4), U.px(6), U.px(4), U.px(22)); }
             final java.util.List<android.widget.EditText> all = new java.util.ArrayList<>();
             fields(d.getWindow().getDecorView(), all);
-            if (all.isEmpty()) return d;
+            if (all.isEmpty()) return;
             final android.widget.Button ok = d.getButton(-1);
             final boolean list = all.size() == 2, tel = !list && all.get(0).getInputType() == 0 || !list && m != null && m.getText().toString().contains(U.he ? "מספר" : "972");
-            final int digits = list || tel ? 0 : (all.get(0).getInputType() & 15) == 1 ? -1 : 5;
+            final int digits = list || tel ? 0 : (all.get(0).getInputType() & 15) == 1 ? -1 : 1;
             Runnable check = () -> {
                 String x = all.get(all.size() - 1).getText().toString().trim();
-                boolean good = list ? all.get(0).length() > 0 && x.length() > 6 && x.indexOf('.') > 0 && x.indexOf(' ') < 0 : tel ? x.replaceAll("[^0-9]", "").length() >= 10 : digits > 0 ? x.length() == digits : x.length() > 1;
+                boolean good = list ? all.get(0).length() > 0 && x.length() > 6 && x.indexOf('.') > 0 && x.indexOf(' ') < 0 : tel ? x.replaceAll("[^0-9]", "").length() >= 10 : digits > 0 ? long1 > 0 ? x.length() == long1 : x.length() >= 4 && x.length() <= 8 : x.length() > 1;
                 ok.setEnabled(good);
                 ok.setAlpha(good ? 1 : .4f);
             };
@@ -366,7 +377,6 @@ public final class Hooks {
             // the keyboard only comes once the window has the focus
             for (int ms : new int[]{250, 700}) all.get(0).postDelayed(() -> { if (!d.isShowing()) return; if (d.getCurrentFocus() == null) all.get(0).requestFocus(); android.view.inputmethod.InputMethodManager k = (android.view.inputmethod.InputMethodManager) U.app.getSystemService(android.content.Context.INPUT_METHOD_SERVICE); k.showSoftInput(d.getCurrentFocus() != null ? d.getCurrentFocus() : all.get(0), 0); }, ms);
         } catch (Throwable e) { log(e); }
-        return d;
     }
     private static void fields(View v, java.util.List<android.widget.EditText> l) {
         if (v instanceof android.widget.EditText) l.add((android.widget.EditText) v);

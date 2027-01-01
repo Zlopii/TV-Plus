@@ -1,5 +1,23 @@
 # Changes
 
+## 2.5.0
+
+**New**
+- The logos of channels and radio stations have their colours back. Whoever liked them in white switches the colours off in the settings, under personalization.
+- Personalization is a tab of its own in the settings, on the television and on the phone.
+- Phone: pages slide in and out, pictures fade in, and a page that is still loading already shows its shape. The Lite version stays as light as it was.
+
+**Changed**
+- What you have begun to watch is called "Continue watching" on Home, with an icon of its own.
+
+**Fixed**
+- The programme guide only plays from the archive what it is sure about. It could start a different episode, or even a different show. News and daily shows open the broadcast of exactly that day or none at all, a rerun opens the evening it repeats, and a version for the visually impaired is only taken when there is no other, and says so.
+- Phone: connecting Telegram starts with the phone number every time. Whoever had opened the QR code was stuck there. The QR code is gone from the phone, which cannot scan its own screen.
+- Phone: the tabs at the bottom stay in the middle, however many sections are switched off.
+- The window that looks for the sources of a film closes with BACK, and looks like the rest of the app.
+- Titles that begin with an English name read from the right in Hebrew.
+- The settings say "connect Telegram" when no account is connected.
+
 ## 2.4.1
 
 **New**

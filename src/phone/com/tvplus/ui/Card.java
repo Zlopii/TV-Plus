@@ -21,7 +21,9 @@ final class Card extends View implements Target {
     private Drawable app;
     private String loaded;
     private float f;
-    private ValueAnimator an;
+    private ValueAnimator an, shown;
+    /** How far the picture has come up; 1 when it was there at once. */
+    private float there = 1;
     private int kind = -1, w, h;
     private final int form;
     boolean chosen, first;
@@ -79,6 +81,15 @@ final class Card extends View implements Target {
     }
     static int box(int kind) { return U.px(kind == M.POSTER ? 130 : 220); }
 
+    private void come() {
+        shown = ValueAnimator.ofFloat(0, 1);
+        shown.setDuration(240);
+        there = 0;
+        shown.addUpdateListener(v -> { there = (float) v.getAnimatedValue(); invalidate(); });
+        shown.start();
+    }
+    private void still() { if (shown != null) { shown.cancel(); shown = null; } there = 1; }
+
     void bind(M n) {
         if (n == null) return;
         boolean same = m != null && m.key.equals(n.key) && kind == n.kind;
@@ -91,6 +102,7 @@ final class Card extends View implements Target {
             loaded = null;
         } else if (!same || (url != null && !url.equals(loaded))) {
             Picasso.get().cancelRequest(this);
+            still();
             pic = null;
             app = null;
             loaded = url;
@@ -101,11 +113,12 @@ final class Card extends View implements Target {
     }
 
     void frame() { if (m != null && m.live) { pic = Preview.frame(m.channel); invalidate(); } }
-    void recycle() { Picasso.get().cancelRequest(this); if (m == null || !m.live) loaded = null; pic = null; app = null; m = null; }
+    void recycle() { Picasso.get().cancelRequest(this); still(); if (m == null || !m.live) loaded = null; pic = null; app = null; m = null; }
 
     @Override public void onBitmapLoaded(Bitmap b, Picasso.LoadedFrom x) {
         // what imgur sends instead of a deleted picture
         if (b.getWidth() == 161 && b.getHeight() == 81) { pic = null; invalidate(); return; }
+        if (pic == null && x != Picasso.LoadedFrom.MEMORY && Flow.on()) come();
         pic = b;
         if (onAspect != null && (kind == M.WIDE || kind == M.POSTER)) onAspect.aspect(b.getHeight() > b.getWidth() * 1.15f);
         invalidate();
@@ -150,8 +163,10 @@ final class Card extends View implements Target {
     private void picture(Canvas c, float l, float tt, float rr, float bb) {
         float R = U.px(U.RC);
         if (pic != null && !pic.isRecycled() && kind != M.LOGO) {
-            cover(pic, l, tt, rr, bb);
             r.set(l, tt, rr, bb);
+            if (there < 1) { flat(U.LO); c.drawRoundRect(r, R, R, fill); }
+            cover(pic, l, tt, rr, bb);
+            img.setAlpha((int) (255 * there));
             c.drawRoundRect(r, R, R, img);
         } else {
             flat(U.LO);

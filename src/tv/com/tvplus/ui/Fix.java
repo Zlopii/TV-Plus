@@ -397,6 +397,86 @@ public final class Fix {
         return c instanceof Activity ? (Activity) c : Utils.getCureentActivity();
     }
 
+    /** The window that waits while the sources for a film are searched: quiet, readable, and BACK stops it like its button. */
+    public static void waiting(android.app.Dialog d) {
+        try {
+            U.init(d.getContext());
+            d.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0xe60b0d0e));
+            List<View> l = new ArrayList<>();
+            views(d.getWindow().getDecorView(), l);
+            Button no = null;
+            for (View v : l) {
+                if (v instanceof Button) {
+                    Button b = no = (Button) v;
+                    android.graphics.drawable.StateListDrawable g = new android.graphics.drawable.StateListDrawable();
+                    float r = U.PHONE ? 22 : 30;
+                    if (!U.PHONE) g.addState(new int[]{android.R.attr.state_focused}, U.box(U.INK, r, 0, 0));
+                    g.addState(new int[]{android.R.attr.state_pressed}, U.box(U.SOFT, r, 0, 0));
+                    g.addState(new int[0], U.box(U.HI, r, 0, 0));
+                    b.setBackground(g);
+                    b.setStateListAnimator(null);
+                    b.setTextColor(new android.content.res.ColorStateList(new int[][]{{U.PHONE ? android.R.attr.state_pressed : android.R.attr.state_focused}, {}}, new int[]{U.DARK, U.INK}));
+                    b.setTypeface(U.T[2]);
+                    b.setTextSize(0, U.px(U.PHONE ? 15 : 26));
+                    b.setMinHeight(U.px(U.PHONE ? 44 : 60));
+                    b.setPadding(U.px(U.PHONE ? 30 : 44), 0, U.px(U.PHONE ? 30 : 44), 0);
+                } else if (v instanceof TextView) {
+                    TextView t = (TextView) v;
+                    t.setTypeface(U.T[1]);
+                    t.setTextColor(U.INK);
+                    t.setTextSize(0, U.px(U.PHONE ? 16 : 28));
+                    t.setLineSpacing(U.px(U.PHONE ? 5 : 8), 1);
+                    t.setPadding(U.px(U.PHONE ? 24 : 80), 0, U.px(U.PHONE ? 24 : 80), 0);
+                }
+            }
+            final Button stop = no;
+            if (stop != null) d.setOnKeyListener((x, k, e) -> {
+                if (k != KeyEvent.KEYCODE_BACK) return false;
+                if (e.getAction() == KeyEvent.ACTION_UP && !e.isCanceled()) stop.performClick();
+                return true;
+            });
+        } catch (Throwable e) { Hooks.log(e); }
+    }
+    private static void views(View v, List<View> l) { l.add(v); if (v instanceof ViewGroup) for (int i = 0; i < ((ViewGroup) v).getChildCount(); i++) views(((ViewGroup) v).getChildAt(i), l); }
+
+    // ---- signing in to Telegram --------------------------------------------
+
+    /** The page whose QR button was pressed. */
+    private static java.lang.ref.WeakReference<Activity> qr = new java.lang.ref.WeakReference<>(null);
+    public static void qr() { qr = new java.lang.ref.WeakReference<>(Utils.getCureentActivity()); }
+    private static boolean leaving;
+    private static int again;
+
+    /**
+     * Whoever closed the page at the QR code was left in the middle of that way: every later visit showed the code again, and a phone number
+     * was refused. If nobody asked for the code on this page, the unfinished attempt is given up and the page begins at its first step.
+     */
+    public static boolean stale(Activity a, org.drinkless.tdlib.TdApi.AuthorizationState s) {
+        try {
+            if (leaving) return true;
+            if (!(s instanceof org.drinkless.tdlib.TdApi.AuthorizationStateWaitOtherDeviceConfirmation) || qr.get() == a) return false;
+            if (again++ > 1) return false;
+            leaving = true;
+            Hooks.log("telegram: the unfinished QR login is given up");
+            com.example.idan.box.Tasks.Vod.Telegram.TGClient.markClientForDiscard();
+            com.example.idan.box.Tasks.Vod.Telegram.TGClient.getClient().send(new org.drinkless.tdlib.TdApi.LogOut(), x -> { });
+            final android.os.Handler h = new android.os.Handler(android.os.Looper.getMainLooper());
+            final long till = SystemClock.uptimeMillis() + 10000;
+            h.postDelayed(new Runnable() {
+                @Override public void run() {
+                    boolean has = com.example.idan.box.Tasks.Vod.Telegram.TGClient.hasClient();
+                    if (has && SystemClock.uptimeMillis() < till) { h.postDelayed(this, 150); return; }
+                    Hooks.log("telegram: " + (has ? "still there" : "a new start"));
+                    leaving = false;
+                    if (!has) again = 0;
+                    Activity n = Utils.getCureentActivity();   // perhaps the page was closed and opened again meanwhile
+                    if (n instanceof com.example.idan.box.Tasks.Vod.Telegram.TelegramLoginActivity && !n.isFinishing() && !n.isDestroyed()) n.recreate();
+                }
+            }, 150);
+            return true;
+        } catch (Throwable e) { Hooks.log(e); leaving = false; return false; }
+    }
+
     private static final String[][] WORDS = {
             {"OK", "אישור"}, {"Ok", "אישור"}, {"Cancel", "ביטול"}, {"Password was set", "הסיסמה נשמרה"}, {"Error !!! please ask you parents.", "הסיסמה הנוכחית לא נכונה"},
             {"Enter iptv name and address :", "שם לבחירתך וכתובת של רשימת ערוצים (M3U)"}, {"name", "שם"}, {"שגיאת טעינה... ", "הסרטון לא זמין כרגע"}, {"https://", "כתובת, למשל https://…"}};
@@ -427,7 +507,8 @@ public final class Fix {
             final boolean form = a != null && (a.getClass().getSimpleName().equals("IPTVLoginActivity") || a.getClass().getSimpleName().equals("TelegramLoginActivity"));
             // under a form lies nothing but an empty page
             if (form) d.setOnCancelListener(x -> a.finish());
-            d.setOnKeyListener((x, k, e) -> {
+            // the window of the source search has its own way back, see waiting()
+            if (!(d instanceof com.example.idan.box.ui.CenteredProgressDialog)) d.setOnKeyListener((x, k, e) -> {
                 Button no = d.getButton(-2);
                 boolean say = no != null && no.getVisibility() == View.VISIBLE && no.getText().length() > 0;
                 if (k != KeyEvent.KEYCODE_BACK || !form && !say) return false;

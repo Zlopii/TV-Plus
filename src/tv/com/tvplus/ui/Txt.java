@@ -4,14 +4,17 @@ package com.tvplus.ui;
 import android.text.*;
 
 final class Txt {
+    /** Hebrew when there is a word of it, even behind a foreign name: "The Voice - ..." reads from the right too. */
     static boolean rtl(CharSequence x) {
+        boolean other = false;
         for (int i = 0; i < x.length(); i++) {
             byte d = Character.getDirectionality(x.charAt(i));
             if (d == Character.DIRECTIONALITY_RIGHT_TO_LEFT || d == Character.DIRECTIONALITY_RIGHT_TO_LEFT_ARABIC) return true;
-            if (d == Character.DIRECTIONALITY_LEFT_TO_RIGHT) return false;
+            if (d == Character.DIRECTIONALITY_LEFT_TO_RIGHT) { if (!U.rtl) return false; other = true; }
         }
-        return U.rtl;
+        return U.rtl && !other;
     }
+    static CharSequence mark(CharSequence x) { return U.rtl && rtl(x) ? "\u200f" + x : x; }
 
     /** Wrapped text cut to a number of lines, aligned to the reading start of the interface. */
     static StaticLayout layout(CharSequence x, TextPaint p, int w, int lines, boolean center) {

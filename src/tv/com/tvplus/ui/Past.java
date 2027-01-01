@@ -1,7 +1,6 @@
 // TV-Plus · Built by Zlopii
 package com.tvplus.ui;
 
-import android.content.Intent;
 import android.os.*;
 import android.util.Pair;
 import androidx.fragment.app.Fragment;
@@ -21,7 +20,8 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * The whole schedule of a channel: what the station's timeline still holds, what comes, and the programmes of the last days. Those that
- * are no longer on the timeline are looked up in the channel's archive and start from there.
+ * are no longer on the timeline are looked up in the channel's archive. Only what is surely the same episode can be chosen; the rest
+ * says that it is not there.
  */
 final class Past {
     private Past() { }
@@ -32,7 +32,7 @@ final class Past {
         long from;
         /** On the screen now; still on the timeline; in the archive; not decided yet; nowhere any more. */
         boolean on, can, vod, wait, gone;
-        private Match.Air air;
+        private Hit hit;
     }
 
     private static final Handler H = new Handler(Looper.getMainLooper());
@@ -195,10 +195,39 @@ final class Past {
 
     // ---- putting it together ----------------------------------------------
 
+    /** A show that may be the one, and how well its name fits. */
+    private static final class Maybe { final VodGridItem v; final int fit; Maybe(VodGridItem x, int f) { v = x; fit = f; } }
+    /** The episode of a broadcast, or that there is none, and when it is worth another look. */
+    private static final class Hit {
+        final VodGridItem ep; final String show; final long again;
+        Hit(VodGridItem e, String s) { ep = e; show = s; again = Long.MAX_VALUE; }
+        Hit(long wait) { ep = null; show = null; again = wait == 0 ? Long.MAX_VALUE : SystemClock.elapsedRealtime() + wait; }
+    }
+    /** One broadcast that is over. */
+    private static final class Run {
+        final String key, title; final long from, to; final Match.Cast cast; Hit hit; Match.On on;
+        /** Its shows in the order they fit, and what each of them had: a worse one only counts when the better ones have nothing. */
+        final List<String> ask = new ArrayList<>(); final Map<String, Hit> got = new HashMap<>();
+        Run(String k, String t, String d, long a, long b) { title = t; from = a; to = b; key = k + a + t; cast = new Match.Cast(air(t), d, a, b); }
+        synchronized void answer(String id, Hit h) {
+            got.put(id, h);
+            long again = Long.MAX_VALUE;
+            for (String s : ask) {
+                Hit g = got.get(s);
+                if (hit != null || g == null) return;
+                if (g.ep != null) { hit = g; HITS.put(key, g); return; }
+                again = Math.min(again, g.again);
+            }
+            HITS.put(key, again == Long.MAX_VALUE ? new Hit(0) : new Hit(Math.max(1, again - SystemClock.elapsedRealtime())));
+        }
+    }
+
     /** Programme and its shows in the archive, best first. Looked up off the main thread, a whole channel at a time. */
-    private static final Map<String, List<VodGridItem>> FOUND = new ConcurrentHashMap<>();
+    private static final Map<String, List<Maybe>> FOUND = new ConcurrentHashMap<>();
     private static final Map<String, Match.Air> AIRS = new ConcurrentHashMap<>();
+    private static final Map<String, Hit> HITS = new ConcurrentHashMap<>();
     private static final Set<String> SEARCHING = Collections.newSetFromMap(new ConcurrentHashMap<>());
+    private static Match.Air air(String n) { return AIRS.computeIfAbsent(n, Match.Air::new); }
 
     private static void search(String k, Set<String> names, List<List<Show>> in) {
         if (names.isEmpty() || !SEARCHING.add(k)) return;
@@ -206,18 +235,84 @@ final class Past {
             try {
                 long t = SystemClock.elapsedRealtime();
                 for (String n : names) {
-                    Match.Air a = new Match.Air(n);
-                    AIRS.put(n, a);
-                    TreeMap<Integer, List<VodGridItem>> best = new TreeMap<>(Collections.reverseOrder());
-                    for (int i = 0; i < in.size(); i++) for (Show s : in.get(i)) { int p = Match.show(a, s.name); if (p > 0) best.computeIfAbsent(p * 2 - i, x -> new ArrayList<>()).add(s.v); }
-                    List<VodGridItem> l = new ArrayList<>();
-                    for (List<VodGridItem> x : best.values()) for (VodGridItem v : x) if (l.size() < 3) l.add(v);
+                    Match.Air a = air(n);
+                    TreeMap<Integer, List<Maybe>> best = new TreeMap<>(Collections.reverseOrder());
+                    for (int i = 0; i < in.size(); i++) for (Show s : in.get(i)) { int p = Match.show(a, s.name); if (p > 0) best.computeIfAbsent(p * 2 - i, x -> new ArrayList<>()).add(new Maybe(s.v, p)); }
+                    List<Maybe> l = new ArrayList<>();
+                    // names that only resemble it count when there is no show of that very name
+                    for (List<Maybe> x : best.values()) for (Maybe v : x) if (l.size() < 3 && (v.fit > Match.LOOSE || l.isEmpty() || l.get(0).fit <= Match.LOOSE)) l.add(v);
                     FOUND.put(k + n, l);
                 }
                 Hooks.log("past " + k + ": " + names.size() + " names in " + (SystemClock.elapsedRealtime() - t) + " ms");
             } catch (Throwable e) { Hooks.log(e); } finally { SEARCHING.remove(k); }
             H.post(TELL);
         });
+    }
+
+    /** The channel whose schedule is open. */
+    private static volatile String asked = "";
+    private static final java.util.concurrent.ExecutorService LOOK = java.util.concurrent.Executors.newFixedThreadPool(3, r -> new Thread(() -> { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND); r.run(); }, "past-look"));
+
+    /** Goes through the shows of the broadcasts that are not decided yet, the latest first, and finds the very episodes. */
+    private static void look(String k, List<Run> open, List<Run> all) {
+        BrowseSupportFragment f = home.get();
+        if (open.isEmpty() || f == null || f.getActivity() == null || !Fix.online() || !SEARCHING.add(k)) return;
+        LOOK.execute(() -> {
+            LinkedHashMap<String, List<Run>> of = new LinkedHashMap<>();
+            Map<String, Maybe> shows = new HashMap<>();
+            try {
+                Map<String, List<Match.Cast>> same = new HashMap<>();
+                for (Run r : all) same.computeIfAbsent(air(r.title).base, x -> new ArrayList<>()).add(r.cast);
+                for (int i = open.size() - 1; i >= 0; i--) {
+                    Run r = open.get(i);
+                    r.on = Match.on(r.cast, same.get(air(r.title).base), TimeZone.getDefault().getOffset(r.from * 1000) / 1000);
+                    for (Maybe m : FOUND.get(k + r.title)) {
+                        String id = m.v.id + m.v.videoUrl;
+                        r.ask.add(id);
+                        shows.put(id, m);
+                        of.computeIfAbsent(id, x -> new ArrayList<>()).add(r);
+                    }
+                }
+            } catch (Throwable e) { Hooks.log(e); }
+            Iterator<Map.Entry<String, List<Run>>> todo = of.entrySet().iterator();
+            java.util.concurrent.atomic.AtomicInteger at = new java.util.concurrent.atomic.AtomicInteger(3);
+            long t = SystemClock.elapsedRealtime();
+            Runnable one = () -> {
+                try {
+                    while (k.equals(asked)) {
+                        Map.Entry<String, List<Run>> x;
+                        synchronized (todo) { if (!todo.hasNext()) break; x = todo.next(); }
+                        boolean need = false;
+                        for (Run r : x.getValue()) need |= r.hit == null;
+                        if (!need) continue;
+                        try { decide(f, shows.get(x.getKey()), x.getKey(), x.getValue(), k); }
+                        catch (Throwable e) { Hooks.log("past " + x.getKey() + ": " + e); for (Run r : x.getValue()) r.answer(x.getKey(), new Hit(120_000)); }
+                        H.removeCallbacks(TELL);
+                        H.postDelayed(TELL, 250);
+                    }
+                } finally {
+                    if (at.decrementAndGet() == 0) { SEARCHING.remove(k); Hooks.log("past " + k + ": " + of.size() + " shows in " + (SystemClock.elapsedRealtime() - t) + " ms"); H.post(TELL); }
+                }
+            };
+            LOOK.execute(one);
+            LOOK.execute(one);
+            one.run();
+        });
+    }
+    private static void decide(BrowseSupportFragment f, Maybe show, String id, List<Run> runs, String k) {
+        List<Match.Ep> l = new ArrayList<>();
+        List<VodGridItem> all = new ArrayList<>();
+        for (ListRow r : episodes(f, show.v)) for (VodGridItem v : flat(Collections.singletonList(r))) {
+            WatchItem w = v.watchItem == null || v.watchItem.isEmpty() ? null : v.watchItem.get(0);
+            l.add(new Match.Ep(show.v.title, v.title, v.description + " " + v.studio, r.getHeaderItem() == null ? "" : r.getHeaderItem().getName(), w == null ? "" : String.valueOf(w.season), w == null ? "" : String.valueOf(w.episode), since(v)));
+            all.add(v);
+        }
+        if (all.isEmpty()) throw new IllegalStateException("no episodes");
+        for (Run r : runs) {
+            int i = Match.episode(air(r.title), r.on, show.fit, l);
+            if (i >= 0) { r.answer(id, new Hit(all.get(i), Match.undated(M.clean(show.v.title)))); Hooks.log("past " + k + ": " + r.title + " = " + show.v.title + " / " + all.get(i).title + " / " + (all.get(i).studio + "").replace('\n', ' ')); }
+            else r.answer(id, new Hit(System.currentTimeMillis() / 1000 - r.to < 24 * 3600 ? HOUR : 0));   // what has only just been on may still come in
+        }
     }
 
     /** Gets everything ready before someone opens the schedule. */
@@ -235,6 +330,7 @@ final class Past {
         if (then != null) seen = new WeakReference<>(then);
         String k = v.epgId == null ? "" : Fix.want(v.epgId);
         long[] in = archives(k);
+        if (then != null) asked = k;
         List<EpgItemDto> all = new ArrayList<>(Fix.guide(v));
         boolean far = in.length > 0;
         if (far) {
@@ -255,6 +351,7 @@ final class Past {
 
         List<E> out = new ArrayList<>();
         Set<String> open = new LinkedHashSet<>();
+        List<Run> runs = new ArrayList<>(), undecided = new ArrayList<>();
         long now = System.currentTimeMillis() / 1000, here = s == null || s[1] - s[2] < 15000 ? now : s[2] / 1000;
         java.text.SimpleDateFormat d = new java.text.SimpleDateFormat("EEEE", U.he ? new Locale("iw") : Locale.ENGLISH);
         String today = d.format(new Date()), yesterday = d.format(new Date(System.currentTimeMillis() - 24 * HOUR));
@@ -266,72 +363,49 @@ final class Past {
             E e = new E();
             e.title = M.clean(x.name);
             e.from = a;
+            Run run = new Run(k, e.title, x.description, a, b);
+            if (far) runs.add(run);
             // what already ran can be watched as far as the station still keeps it
             e.can = s != null && a < now && b > s[0] / 1000 + 60;
             e.on = a <= here && here < b;
             boolean cut = e.can && a < s[0] / 1000;
             if (b <= now && !e.can) {
-                List<VodGridItem> l = FOUND.get(k + e.title);
-                if (l == null && far) { if (!shows.isEmpty()) open.add(e.title); e.wait = loading || !shows.isEmpty(); e.gone = !e.wait; }
-                else { e.vod = l != null && !l.isEmpty(); e.gone = !e.vod; e.air = AIRS.get(e.title); }
+                List<Maybe> l = FOUND.get(k + e.title);
+                if (l == null && far) { if (!shows.isEmpty()) open.add(e.title); e.wait = loading || !shows.isEmpty(); }
+                else if (l != null && !l.isEmpty()) {
+                    Hit hit = HITS.get(run.key);
+                    if (hit != null && SystemClock.elapsedRealtime() > hit.again) { HITS.remove(run.key); hit = null; }
+                    if (hit == null) { undecided.add(run); e.wait = true; }
+                    else if (hit.ep != null) { e.vod = true; e.hit = hit; }
+                }
+                e.gone = !e.wait && !e.vod;
             }
             String day = d.format(new Date(a * 1000));
             e.day = day.equals(today) ? U.t("Today", "היום") : day.equals(yesterday) && a < now ? U.t("Yesterday", "אתמול") : day;
-            e.sub = (day.equals(today) ? "" : e.day + "  ") + U.span(Clock.raw(a * 1000), Clock.raw(b * 1000)) + (cut ? U.t("  ·  from ", "  ·  זמין מ-") + Clock.at(s[0]) : e.vod ? "  ·  VOD" : "");
+            e.sub = (day.equals(today) ? "" : e.day + "  ") + U.span(Clock.raw(a * 1000), Clock.raw(b * 1000)) + (cut ? U.t("  ·  from ", "  ·  זמין מ-") + Clock.at(s[0]) : e.vod ? "  ·  VOD" + (Match.AID.matcher(e.hit.show + e.hit.ep.title).find() ? U.t("  ·  accessible version", "  ·  גרסה מונגשת") : "") : "");
             out.add(e);
         }
-        if (!loading) search(k, open, shows);
+        if (!loading) { if (!open.isEmpty()) search(k, open, shows); else if (then != null || k.equals(asked)) look(k, undecided, runs); }
         return out;
     }
 
     // ---- playing ----------------------------------------------------------
 
     private static boolean busy;
-    private static final Map<String, Pair<Long, List<ListRow>>> EPISODES = new ConcurrentHashMap<>();
 
-    /** Starts a programme from the archive. Without the very episode, the page of the show opens instead. */
+    /** Starts a programme from the archive. */
     static void play(FragmentActivity a, Video ch, E e) {
-        String k = Fix.want(ch.epgId);
-        List<VodGridItem> in = FOUND.get(k + e.title);
-        BrowseSupportFragment f = home.get();
-        if (busy || in == null || in.isEmpty() || f == null) return;
+        if (busy || e.hit == null || a.isFinishing()) return;
         if (!Fix.online()) { Hooks.toast(a, Fix.offline(), 0).show(); return; }
         busy = true;
-        Hooks.toast(a, U.t("Opening from the archive…", "פותח מה-VOD…"), 0).show();
-        H.postDelayed(FREE, 30_000);
-        new Thread(() -> {
-            VodGridItem ep = null, of = null;
-            long t = SystemClock.elapsedRealtime(), day = Math.floorDiv(e.from * 1000 + TimeZone.getDefault().getOffset(e.from * 1000), 24 * HOUR);
-            for (VodGridItem show : in) try {
-                Pair<Long, List<ListRow>> has = EPISODES.get(show.id + show.videoUrl);
-                List<ListRow> rows = has != null && t - has.first < HOUR / 2 ? has.second : episodes(f, show);
-                List<Match.Ep> l = new ArrayList<>();
-                List<VodGridItem> all = new ArrayList<>();
-                for (ListRow r : rows) for (VodGridItem v : flat(Collections.singletonList(r))) {
-                    WatchItem w = v.watchItem == null || v.watchItem.isEmpty() ? null : v.watchItem.get(0);
-                    l.add(new Match.Ep(show.title, v.title, v.description + " " + v.studio, r.getHeaderItem() == null ? "" : r.getHeaderItem().getName(), w == null ? "" : String.valueOf(w.season), w == null ? "" : String.valueOf(w.episode), since(v)));
-                    all.add(v);
-                }
-                if (!all.isEmpty()) { if (EPISODES.size() > 12) EPISODES.clear(); EPISODES.put(show.id + show.videoUrl, new Pair<>(t, rows)); }
-                int i = Match.episode(e.air, day, l);
-                Hooks.log("past: " + e.title + " in " + show.title + ": " + i + " of " + l.size() + " after " + (SystemClock.elapsedRealtime() - t) + " ms");
-                if (i >= 0) { ep = all.get(i); of = show; break; }
-            } catch (Throwable x) { Hooks.log(x); }
-            VodGridItem go = ep, from = of;
-            H.post(() -> {
-                FREE.run();
-                if (a.isFinishing() || a.isDestroyed() || !a.hasWindowFocus()) return;
-                try {
-                    if (go != null) {
-                        // the player takes its title from what was chosen last
-                        M m = M.of(go, M.WIDE);
-                        m.show = M.clean(from.title);
-                        Cover.remember(null, m);
-                        Utils.playVodEpItem(a, null, R.id.main_frame, go);
-                    } else { Hooks.toast(a, U.t("This very episode was not found. Here are all of them.", "הפרק המדויק לא נמצא, הנה כל הפרקים"), 1).show(); a.startActivity(new Intent(a, VodEpisodesBrowserActivity.class).putExtra(VideoDetailsActivity.VOD_VIDEO, in.get(0))); }
-                } catch (Throwable x) { Hooks.log(x); }
-            });
-        }, "past-play").start();
+        H.postDelayed(FREE, 1500);
+        try {
+            // the player takes its title from what was chosen last
+            M m = M.of(e.hit.ep, M.WIDE);
+            m.show = e.hit.show;
+            Cover.remember(null, m);
+            Utils.playVodEpItem(a, null, R.id.main_frame, e.hit.ep);
+        } catch (Throwable x) { Hooks.log(x); }
     }
     private static final Runnable FREE = new Runnable() { @Override public void run() { H.removeCallbacks(this); busy = false; } };
 

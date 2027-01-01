@@ -85,6 +85,14 @@ may('ui/ParentActivity',H+'->left(',hint)
 # ---- login windows ----
 may('ui/IPTVLoginActivity',H+'->form(',lambda s:re.sub(r'invoke-virtual (\{\w+\}), Landroid/app/AlertDialog\$Builder;->show\(\)','invoke-static \\1, '+H+'->form(Landroid/app/AlertDialog$Builder;)',s))
 
+# Telegram: a phone cannot scan its own screen, so its window only asks for the number
+def number(s):
+    a,b=method(s,'private synthetic lambda$MobilePhoneRegister$12()V'); m,n=re.subn(r'const-string (v\d+), "QR [^"]*"',r'const/4 \1, 0x0    # tvplus: no QR',s[a:b]); assert n==1
+    return s[:a]+m+s[b:]
+T='Tasks/Vod/Telegram/TelegramLoginActivity'
+may(T,'# tvplus: no QR',number)
+may(T,H+'->form(',lambda s:head(s,re.search(r'\.method (private synthetic lambda\$showInputDialog\$\d+\(Landroid/app/AlertDialog;[^\n]*)',s).group(1),'    invoke-static {p1}, '+H+'->form(Landroid/app/AlertDialog;)V\n'))
+
 # ---- icon for round, square and themed launchers; small sign for the notification ----
 R=A+'/res/'
 def put(f,s):
@@ -96,6 +104,22 @@ c=Image.new('RGBA',(432,432),(0,0,0,0)); m=im.copy(); m.thumbnail((230,230),Imag
 Image.open(N+'/art/sign.png').save(R+'drawable-xxhdpi/tvp_note.png')
 put('drawable-anydpi-v26/tvp_icon.xml',X+'<adaptive-icon %s><background android:drawable="@color/default_background"/><foreground android:drawable="@drawable/tvp_fore"/></adaptive-icon>\n'%NS)
 assert TV not in rd(A+'/AndroidManifest.xml')
+
+# ---- how pages come and go (see Flow.java) ----
+# the original opens some pages with an animation of its own
+each('one way to open',lambda s:re.sub(r'invoke-virtual (\{\w+\}), (Landroidx/core/app/ActivityOptionsCompat;)->toBundle\(\)Landroid/os/Bundle;',r'invoke-static \1, '+H+r'->way(\2)Landroid/os/Bundle;',s))
+def move(ms,x0,x1,a0=1,a1=1):
+    t='<translate android:fromXDelta="%s%%p" android:toXDelta="%s%%p"/>'%(x0,x1)
+    if (a0,a1)!=(1,1): t+='<alpha android:fromAlpha="%s" android:toAlpha="%s"/>'%(a0,a1)
+    return X+'<set %s android:duration="%d" android:interpolator="@android:interpolator/fast_out_slow_in" android:shareInterpolator="true" android:zAdjustment="%s">%s</set>\n'%(NS,ms,'top' if (a0,a1)!=(1,1) else 'normal',t)
+look=''
+for d,k in (('Rtl',-1),('Ltr',1)):
+    n=d.lower()
+    put('anim/tvp_in_%s.xml'%n,move(300,16*k,0,0,1)); put('anim/tvp_under_%s.xml'%n,move(300,0,-6*k))
+    put('anim/tvp_over_%s.xml'%n,move(260,-6*k,0)); put('anim/tvp_out_%s.xml'%n,move(260,0,16*k,1,0))
+    look+='    <style name="TvpPage%s" parent="@android:style/Animation.Activity">\n'%d+''.join('        <item name="android:%sAnimation">@anim/tvp_%s_%s</item>\n'%(w,f,n) for w,f in (('activityOpenEnter','in'),('activityOpenExit','under'),('activityCloseEnter','over'),('activityCloseExit','out')))+'    </style>\n'
+look+='    <style name="TvpFade" parent="@android:style/Animation.Activity">\n'+''.join('        <item name="android:%sAnimation">@android:anim/%s</item>\n'%(w,f) for w,f in (('activityOpenEnter','fade_in'),('activityOpenExit','fade_out'),('activityCloseEnter','fade_in'),('activityCloseExit','fade_out')))+'    </style>\n'
+sub(A+'/res/values/styles.xml',lambda s:s if 'TvpFade' in s else s.replace('</resources>',look+'</resources>'))
 # on a television a card is first reached and then pressed; a finger does both at once
 each('one tap',lambda s:re.sub(r'\n    invoke-virtual \{\w+, \w+\}, '+re.escape(I)+r'tv/widget/ImageCardView;->setFocusableInTouchMode\(Z\)V\n','\n',s),classes('presenter/'))
 def tap(s):

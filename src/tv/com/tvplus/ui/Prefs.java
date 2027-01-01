@@ -10,7 +10,7 @@ import java.util.*;
 
 /**
  * What the settings offer. The options are the original's own, read from its settings page while it lies unseen underneath, so one that
- * a new version brings along appears by itself. They are sorted into a few plain sections; the sections of Home come on top.
+ * a new version brings along appears by itself. They are sorted into a few plain sections; the app's own are under Personalization.
  */
 @SuppressWarnings("deprecation")
 final class Prefs {
@@ -20,6 +20,8 @@ final class Prefs {
         int kind;
         String title = "", sub = "", value = "", icon;
         boolean on, off;
+        /** One of the sections of Home. */
+        boolean home;
         Preference p;
         Runnable act;
     }
@@ -69,10 +71,11 @@ final class Prefs {
 
     static List<S> read(Activity a, PreferenceFragment f) {
         Map<String, S> all = new LinkedHashMap<>();
-        S mine = new S("mine", U.t("Personalization", "התאמה אישית"), "heart", U.t("The clock, and what appears on Home and in the side menu", "השעון, ומה יופיע במסך הבית ובתפריט"));
+        S mine = new S("mine", U.t("Personalization", "התאמה אישית"), "heart", U.t("Clock, logos, and what appears on Home", "שעון, לוגואים, ומה יופיע במסך הבית"));
         for (String[] c : HOME) {
             I i = new I();
             i.kind = SWITCH;
+            i.home = true;
             i.title = c[1];
             i.icon = c[2];
             i.on = !hidden(c[0]);
@@ -87,9 +90,17 @@ final class Prefs {
         clock.sub = U.t("All times in the app: ", "כל השעות באפליקציה: ") + "\u200e" + (clock.on ? "5:26 PM" : "17:26") + "\u200e";
         clock.act = () -> Clock.half(!Clock.half());
         mine.items.add(0, clock);
-        all.put("mine", mine);
+        I color = new I();
+        color.kind = SWITCH;
+        color.title = U.t("Logos in colour", "לוגואים בצבע");
+        color.icon = "palette";
+        color.on = !U.plain();
+        color.sub = U.t("Channels and radio stations in their own colours", "ערוצים ותחנות רדיו בצבעים שלהם");
+        color.act = () -> U.plain(!U.plain());
+        mine.items.add(1, color);
         all.put("acc", new S("acc", U.t("Accounts and sources", "חשבונות ומקורות"), "plus", ""));
         all.put("play", new S("play", U.t("Watching and search", "צפייה וחיפוש"), "play", ""));
+        all.put("mine", mine);
         all.put("kids", new S("kids", U.t("Parental control", "בקרת הורים"), "kids", ""));
         all.put("save", new S("save", U.t("Backup", "גיבוי ושחזור"), "back", ""));
         S info = new S("info", U.t("Updates and help", "עדכונים ועזרה"), "help", "");
@@ -118,7 +129,13 @@ final class Prefs {
             if (i == null) continue;
             String k = String.valueOf(p.getKey()).toLowerCase(Locale.US), s = section(k);
             // the row of installed apps is one of the sections of Home
-            if (k.equals("external_app")) { i.icon = "apps"; i.title = text(a.getString(R.string.EXTERNAL_APPLICATIONS_CATEGORY)); }
+            if (k.equals("external_app")) { i.icon = "apps"; i.home = true; i.title = text(a.getString(R.string.EXTERNAL_APPLICATIONS_CATEGORY)); }
+            // the original only offers to leave, even to somebody who is not signed in
+            if (k.equals("telemedia_disconnect") && !"YES".equals(a.getSharedPreferences("TELEMEDIA_LOGIN", 0).getString("ACTIVATE", "NO"))) {
+                i.title = U.t("Connect Telegram", "חיבור Telegram");
+                i.sub = "";
+                i.act = () -> a.startActivity(new android.content.Intent(a, com.example.idan.box.Tasks.Vod.Telegram.TelegramLoginActivity.class));
+            }
             if (s == null) { s = "+" + group; if (!all.containsKey(s)) all.put(s, new S(s, group == null ? U.t("More", "עוד") : text(group), "set", "")); }
             if (s.equals("info") && !all.containsKey("info")) all.put("info", new S("info", "", null, ""));
             all.get(s).items.add(i);
