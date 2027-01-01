@@ -1,6 +1,6 @@
 # Changes
 
-## 2.1.1
+## Next
 
 **Fixed**
 - The live channels show their logos again. They had turned into plain names with 2.0.0.

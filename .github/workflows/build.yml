@@ -51,10 +51,12 @@ jobs:
       - name: Take over the new version
         if: steps.original.outputs.newer == 'true'
         run: |
-          echo '${{ steps.original.outputs.version }}' > BASE
+          echo '${{ steps.original.outputs.version }}' > BASE; stat -c %s vendor/original.apk > BASE-SIZE
           python - <<'P'
           v=[int(x) for x in open('VERSION').read().split('.')]; v[1]+=1; v[2]=0; n='.'.join(map(str,v)); open('VERSION','w').write(n+'\n')
-          s=open('CHANGELOG.md',encoding='utf8').read(); open('CHANGELOG.md','w',encoding='utf8').write(s.replace('# Changes\n','# Changes\n\n## '+n+'\n\nBuilt on original '+open('BASE').read().strip()+'.\n',1))
+          s=open('CHANGELOG.md',encoding='utf8').read(); new='## '+n+'\n\nBuilt on original '+open('BASE').read().strip()+'.\n'
+          # what was waiting under "Next" goes out with it
+          open('CHANGELOG.md','w',encoding='utf8').write(s.replace('## Next\n',new,1) if '## Next\n' in s else s.replace('# Changes\n','# Changes\n\n'+new,1))
           P
       - name: Build
         id: build

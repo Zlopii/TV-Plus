@@ -22,17 +22,27 @@ def load(u,f=None):
         if not f: return r.read().decode('utf8','replace')
         with open(f,'wb') as o:
             while (b:=r.read(1<<20)): o.write(b)
+def size(u):
+    """How big the file is that the maker offers now; 0 if nobody says."""
+    try:
+        with urllib.request.urlopen(urllib.request.Request(u,method='HEAD',headers={'User-Agent':'Mozilla/5.0'}),timeout=60) as r: return int(r.headers.get('Content-Length') or 0)
+    except Exception as e: print('size unknown:',e,file=sys.stderr); return 0
 def main():
-    out=sys.argv[1]; os.makedirs(out,exist_ok=True); base=open('BASE').read().strip()
+    out=sys.argv[1]; os.makedirs(out,exist_ok=True); base=open('BASE').read().strip(); skip=os.environ.get('SKIP','')
     news=load(os.environ['ORIGINAL_NEWS'])   # not strict JSON, so it is read with patterns
     said=max(re.findall(r'"(?:dropVersion|telegramVersion)"\s*:\s*"([\d.]+)"',news),key=num)
-    newer=num(said)>num(base) and num(said)!=num(os.environ.get('SKIP',''))
-    print(f'original {said}, built on {base}, skip {os.environ.get("SKIP","")}',file=sys.stderr)
-    if (newer or os.environ.get('FETCH')=='always') and not os.environ.get('LOOK'):
-        f=out+'/original.apk'; load(base64.b64decode(re.search(r'"file"\s*:\s*"(aHR0[\w+/=]+)"',news).group(1)).decode(),f)
+    link=base64.b64decode(re.search(r'"file"\s*:\s*"(aHR0[\w+/=]+)"',news).group(1)).decode()
+    # the maker may put up a new file before changing the number, so the file counts as well
+    now=size(link); other=now>0 and now!=int(open('BASE-SIZE').read())
+    newer=num(said)>num(base) and num(said)!=num(skip) or other
+    print(f'original {said}{" (another file)" if other else ""}, built on {base}, skip {skip}',file=sys.stderr)
+    again=os.environ.get('FETCH')=='always'
+    if (newer or again) and not os.environ.get('LOOK'):
+        f=out+'/original.apk'; load(link,f)
         name,v,ok=info(f)
         if name!='original.app' or not ok: os.remove(f); sys.exit(f'refused: {name} {v} is not signed by the maker of the original')
-        said=v; newer=newer and num(v)>num(base)
-        if not newer and num(v)!=num(base): os.remove(f); sys.exit(f'the maker offers {v}, this TV-Plus needs {base}: build it on a computer that has that file')
+        print(f'the file is {v}',file=sys.stderr)
+        said=v; newer=num(v)>num(base) and num(v)!=num(skip)
+        if again and not newer and num(v)!=num(base): os.remove(f); sys.exit(f'the maker offers {v}, this TV-Plus needs {base}: build it on a computer that has that file')
     print('version='+said); print('newer='+str(newer).lower())
 main()
