@@ -11,7 +11,6 @@ import android.view.View;
 import android.view.animation.Interpolator;
 import android.view.animation.PathInterpolator;
 import androidx.core.graphics.PathParser;
-import java.io.InputStream;
 import java.util.HashMap;
 
 /** Shared measures, colours, fonts, icons and logos of the new design. */
@@ -25,7 +24,6 @@ final class U {
     static float s = 1, fs = 1;
     static boolean rtl, he;
     static final Typeface[] T = new Typeface[4];
-    private static final HashMap<String, Bitmap> LOGOS = new HashMap<>();
     private static final HashMap<String, Path[]> ICONS = new HashMap<>();
     static Context app;
 
@@ -102,19 +100,9 @@ final class U {
     private static Boolean plain;
     /** The logos of channels and stations in white instead of their own colours. */
     static boolean plain() { if (plain == null) plain = app.getSharedPreferences("tvplus_ui", 0).getBoolean("plain_logos", false); return plain; }
-    static void plain(boolean on) { plain = on; app.getSharedPreferences("tvplus_ui", 0).edit().putBoolean("plain_logos", on).apply(); LOGOS.clear(); }
+    static void plain(boolean on) { plain = on; app.getSharedPreferences("tvplus_ui", 0).edit().putBoolean("plain_logos", on).apply(); }
 
-    static Bitmap logo(String n) {
-        if (n == null) return null;
-        if (LOGOS.containsKey(n)) return LOGOS.get(n);
-        Bitmap b = null;
-        // not every logo has a white one
-        for (String d : plain() ? new String[]{"plain/", ""} : new String[]{""}) {
-            if (b == null) try (InputStream i = app.getAssets().open("tvplus/" + d + n + ".webp")) { b = BitmapFactory.decodeStream(i); } catch (Throwable ignored) { }
-        }
-        LOGOS.put(n, b);
-        return b;
-    }
+    static Bitmap logo(String n) { return Logos.get(n); }
 
     static String channelLogo(long id) {
         switch ((int) id) {
@@ -131,18 +119,6 @@ final class U {
             case 33: return "makan";
             case 9: return "tv9";
             case 99: return "knesset";
-        }
-        return null;
-    }
-
-    static String radioLogo(String tag) {
-        if (tag == null) return null;
-        switch (tag) {
-            case "glglz": return "glglz";
-            case "glz": return "glz";
-            case "kan-88": case "88": return "radio88";
-            case "103fm": case "90fm": case "97fm": case "100fm": case "102fm": return "radio" + tag;
-            case "99fm": case "eco99fm": case "eco99": return "eco99fm";
         }
         return null;
     }

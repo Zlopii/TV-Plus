@@ -61,6 +61,7 @@ final class Card extends View implements Target {
     void bind(M n) {
         boolean same = m != null && m.key.equals(n.key) && kind == n.kind;
         m = n;
+        Logos.soon(n.logo);
         if (kind != n.kind) {
             kind = n.kind;
             int[] s = size(kind);

@@ -1,5 +1,13 @@
 # Changes
 
+## 2.6.0
+
+**New**
+- Every radio station has its own logo now, all 107 of them, in colour and in white. The stations of Kan look like one family: Kan, then the name of the station.
+
+**Changed**
+- Logos load ahead and take up less memory, so that long rows keep moving smoothly on weak devices too.
+
 ## 2.5.0
 
 **New**

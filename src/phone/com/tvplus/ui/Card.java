@@ -94,6 +94,7 @@ final class Card extends View implements Target {
         if (n == null) return;
         boolean same = m != null && m.key.equals(n.key) && kind == n.kind;
         m = n;
+        Logos.soon(n.logo);
         if (kind != n.kind) { kind = n.kind; requestLayout(); }
         setContentDescription(m.live ? m.name + ", " + m.title : m.title);
         String url = url(m);

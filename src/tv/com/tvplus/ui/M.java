@@ -83,7 +83,7 @@ final class M {
         if (live) channel = key;
         name = channelName(v);
         title = name;
-        logo = radio ? U.radioLogo(v.tag) : "videoEx".equals(v.module) ? null : U.channelLogo(channel(v));
+        logo = radio ? Logos.radio(v.tag) : "videoEx".equals(v.module) ? null : U.channelLogo(channel(v));
         number = live && !"videoEx".equals(v.module) ? String.valueOf(channel(v)) : null;
         fav = Utils.isInFAV(v);
         if (!live && !radio && v.watchItem != null && !v.watchItem.isEmpty() && v.watchItem.get(0) instanceof WatchItem) {
@@ -206,7 +206,7 @@ final class M {
                 logo = U.channelLogo(ch);
                 title = name = title.replaceAll("\\s+VOD$", "");   // the row says so already
             }
-            else if ("music".equals(v.module)) logo = U.radioLogo(v.tag);
+            else if ("music".equals(v.module)) logo = Logos.radio(v.tag);
             if (v.id == 37 || v.id == 38 || v.id == 371 || v.id == 372 || v.id == 381 || v.id == 382) {
                 title = name = title.replace("Moviedb", "").trim();
                 if (v.id == 37) title = name = U.t("All films", "כל הסרטים");
