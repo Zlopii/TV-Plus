@@ -1,5 +1,11 @@
 # Changes
 
+## 2.0.2
+
+**Fixed**
+- Channel 16 has its own logo in the style of the other channels, instead of an advertising picture.
+- IPTV-ORG and Famelack have white logos on the same tile as everything else.
+
 ## 2.0.1
 
 **Fixed**

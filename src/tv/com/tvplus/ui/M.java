@@ -190,8 +190,13 @@ final class M {
         meta = x.toArray(new String[0]);
         // a film copied by the original has lost its level; its address is a description, a library's is not
         if (kind == SOURCE || kind == ALL || v.level <= 0 && !(v.videoUrl != null && v.videoUrl.startsWith("{"))) {
-            boolean vod = v.module != null && (v.id == 5 || (v.id >= 9 && v.id <= 27)) && !"music".equals(v.module) && v.category != null && v.category.equals(string(R.string.CHANNELS_VOD_CATEGORY));
-            if (vod) logo = U.channelLogo(v.id);
+            boolean late = v.id == 9010;   // channel 16 came later and has a number of its own here
+            boolean vod = v.module != null && (late || v.id == 5 || (v.id >= 9 && v.id <= 27)) && !"music".equals(v.module) && v.category != null && v.category.equals(string(R.string.CHANNELS_VOD_CATEGORY));
+            long ch = late ? 16 : v.id;
+            if (vod) {
+                logo = U.channelLogo(ch);
+                title = name = title.replaceAll("\\s+VOD$", "");   // the row says so already
+            }
             else if ("music".equals(v.module)) logo = U.radioLogo(v.tag);
             if (v.id == 37 || v.id == 38 || v.id == 371 || v.id == 372 || v.id == 381 || v.id == 382) {
                 title = name = title.replace("Moviedb", "").trim();
@@ -200,7 +205,9 @@ final class M {
                 desc = v.id < 380 && v.id != 38 ? U.t("By genre, with posters and descriptions", "לפי קטגוריות, עם פוסטרים ותקצירים") : U.t("By genre, with seasons and episodes", "לפי קטגוריות, עם עונות ופרקים");
                 image = null;
             }
-            if (vod) channel = "c" + v.id;
+            if (vod) channel = "c" + ch;
+            if (kind == SOURCE && v.id == 198) logo = "iptvorg";
+            if (kind == SOURCE && v.id == 284) { logo = "famelack"; title = name = "Famelack"; }
             if (v.id == 400 || v.id == 410) icon = "tg";
             if (v.id == 411) icon = "search";
             if (v.id == 28) icon = "plus";
