@@ -11,8 +11,8 @@ import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
 import android.widget.FrameLayout;
-import androidx.leanback.app.TvpApp;
-import androidx.leanback.app.SearchSupportFragment;
+import com.example.idan.box.tv.app.TvpApp;
+import com.example.idan.box.tv.app.SearchSupportFragment;
 import java.util.*;
 
 /** Search with the phone's own keyboard. */

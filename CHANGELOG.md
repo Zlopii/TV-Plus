@@ -1,5 +1,26 @@
 # Changes
 
+## 2.0.0
+
+Built on original 2.0.00, which was rewritten from the ground up. The TV-Plus screens were moved over to it.
+
+**New, from original 2.0.00**
+- Films and series can be found on the web as well, without a Telegram sign-in. Not every source answers.
+- Music page with search and suggestions.
+- Famelack: television from all over the world.
+- Connecting TorBox and Trakt accounts.
+
+**New in TV-Plus**
+- The programme guide is there from the first second. original 2.0.00 collects it over several minutes, and only while nobody is watching.
+- The update check runs every hour instead of once a day, and the build survives small changes in a new original version.
+
+**Fixed**
+- A film whose source refuses it no longer leaves a black screen.
+- The new pages of original use the TV-Plus colours, and the music page its own picture.
+
+**Good to know**
+- Android 7 or newer is needed (1.1.0 ran on older versions too).
+
 ## 1.1.0
 
 First version under the name TV-Plus, built on original 1.0.76.

@@ -17,17 +17,19 @@ import android.view.View;
 import androidx.fragment.app.FragmentActivity;
 import com.example.idan.box.Classes.WebapiSingleton;
 import com.example.idan.box.Tasks.LiveTv.MAKO_Channels;
+import com.example.idan.box.Tasks.LiveTv.playChannelStreams;
 import com.example.idan.box.Utils;
 import com.example.idan.box.model.Video;
-import com.google.android.exoplayer2.*;
-import com.google.android.exoplayer2.ext.okhttp.OkHttpDataSourceFactory;
-import com.google.android.exoplayer2.source.MediaSource;
-import com.google.android.exoplayer2.source.ProgressiveMediaSource;
-import com.google.android.exoplayer2.source.dash.DashMediaSource;
-import com.google.android.exoplayer2.source.hls.HlsMediaSource;
-import com.google.android.exoplayer2.trackselection.DefaultTrackSelector;
-import com.google.android.exoplayer2.upstream.HttpDataSource;
-import com.google.android.exoplayer2.util.Util;
+import androidx.media3.common.*;
+import androidx.media3.exoplayer.*;
+import androidx.media3.datasource.okhttp.OkHttpDataSource;
+import androidx.media3.exoplayer.source.MediaSource;
+import androidx.media3.exoplayer.source.ProgressiveMediaSource;
+import androidx.media3.exoplayer.dash.DashMediaSource;
+import androidx.media3.exoplayer.hls.HlsMediaSource;
+import androidx.media3.exoplayer.trackselection.DefaultTrackSelector;
+import androidx.media3.datasource.HttpDataSource;
+import androidx.media3.common.util.Util;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.lang.reflect.Field;
@@ -269,7 +271,7 @@ final class Preview {
     /** What the station still offers, as clock times: its beginning, the live edge and the place being watched. Null when there is nothing to go back to. */
     long[] span() { return span(main); }
     private long[] span(Slot s) {
-        SimpleExoPlayer p = s.player;
+        ExoPlayer p = s.player;
         if (p == null) return null;
         Timeline t = p.getCurrentTimeline();
         if (t.isEmpty()) return null;
@@ -294,7 +296,7 @@ final class Preview {
 
     private void sound(float to) {
         if (vol != null) vol.cancel();
-        SimpleExoPlayer p = main.player;
+        ExoPlayer p = main.player;
         if (p == null) return;
         // pulling out the headphones stops the sound
         p.setHandleAudioBecomingNoisy(to > 0);
@@ -347,7 +349,7 @@ final class Preview {
 
     final class Slot extends Ears {
         private final View view;
-        SimpleExoPlayer player;
+        ExoPlayer player;
         DefaultTrackSelector ts;
         Video cur;
         String key;
@@ -373,7 +375,12 @@ final class Preview {
                 f.setAccessible(true);
                 f.set(c, MARK + (this == main ? "m" : "s") + key);
                 // container 0: the original loading fragment stays out of the way
-                if ("videoEx".equals(c.module) && "MAKO".equals(c.category))
+                if ("video".equals(c.module) && "MAKO".equals(v.packageId)) {
+                    // the original knows by this name that the channel needs a ticket, so it has to keep it
+                    f.set(c, v.packageId);
+                    String k = (this == main ? "m" : "s") + key;
+                    playChannelStreams.getChannelVideo(a, c, "C" + c.tag, false, x -> h.post(() -> { if (x != null) resolved(k, x); else if (k.substring(1).equals(key) && resolving) giveUp.run(); }));
+                } else if ("videoEx".equals(c.module) && "MAKO".equals(c.category))
                     new MAKO_Channels(a, 0, x -> { if (x == null) h.post(giveUp); else Utils.playVideoItem(a, 0, x); }).execute(c);
                 else Utils.playVideoItem(a, 0, c);
             } catch (Throwable e) { Hooks.log(e); h.post(giveUp); }
@@ -387,34 +394,36 @@ final class Preview {
                 Uri u = Uri.parse(v.videoUrl);
                 String ua = WebapiSingleton.userAgent == null ? Utils.getUserAgent() : WebapiSingleton.userAgent;
                 if (http == null) http = new OkHttpClient();
-                OkHttpDataSourceFactory d = new OkHttpDataSourceFactory(http, ua);
-                HttpDataSource.RequestProperties p = d.getDefaultRequestProperties();
+                OkHttpDataSource.Factory d = new OkHttpDataSource.Factory(http).setUserAgent(ua);
+                Map<String, String> p = new HashMap<>();
                 if (v.videoHeader != null) for (String s : v.videoHeader) {
                     String[] x = s.split("=", 2);
-                    if (x.length == 2) p.set(x[0].trim(), x[1].trim());
+                    if (x.length == 2) p.put(x[0].trim(), x[1].trim());
                 }
-                if (v.cookies != null) p.set("Cookie", v.cookies);
-                int t = Util.inferContentType(u, "");
-                MediaSource m = t == 0 ? new DashMediaSource.Factory(d).createMediaSource(u)
-                        : t == 2 || v.videoUrl.toLowerCase(Locale.US).contains("m3u") ? new HlsMediaSource.Factory(d).setAllowChunklessPreparation(true).createMediaSource(u)
-                        : new ProgressiveMediaSource.Factory(d).createMediaSource(u);
+                if (v.cookies != null) p.put("Cookie", v.cookies);
+                d.setDefaultRequestProperties(p);
+                int t = Util.inferContentType(u);
+                MediaItem i = MediaItem.fromUri(u);
+                MediaSource m = t == 0 ? new DashMediaSource.Factory(d).createMediaSource(i)
+                        : t == 2 || v.videoUrl.toLowerCase(Locale.US).contains("m3u") ? new HlsMediaSource.Factory(d).setAllowChunklessPreparation(true).createMediaSource(i)
+                        : new ProgressiveMediaSource.Factory(d).createMediaSource(i);
                 ts = new DefaultTrackSelector(a);
                 if (this == side) {
                     ts.setParameters(ts.buildUponParameters().setMaxVideoSize(640, 360).setMaxVideoBitrate(900_000).setRendererDisabled(1, true));
-                    player = new SimpleExoPlayer.Builder(a).setTrackSelector(ts).build();
+                    player = new ExoPlayer.Builder(a).setTrackSelector(ts).build();
                     player.setVideoTextureView((TextureView) view);
                 } else {
                     DefaultRenderersFactory r = new DefaultRenderersFactory(a).setEnableDecoderFallback(true).setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON);
-                    player = new SimpleExoPlayer.Builder(a, r).setTrackSelector(ts)
-                            .setLoadControl(new DefaultLoadControl.Builder().setBufferDurationsMs(15000, 50000, 1000, 2500).createDefaultLoadControl()).build();
+                    player = new ExoPlayer.Builder(a, r).setTrackSelector(ts)
+                            .setLoadControl(new DefaultLoadControl.Builder().setBufferDurationsMs(15000, 50000, 1000, 2500).build()).build();
                     view.setVisibility(View.VISIBLE);
                     player.setVideoSurfaceView((SurfaceView) view);
-                    player.addTextOutput(c -> { if (cues != null) cues.onCues(c); });
+                    player.addListener(new Player.Listener() { @Override public void onCues(List<androidx.media3.common.text.Cue> c) { if (cues != null) cues.accept(c); } });
                 }
                 player.setVolume(this == main && full && !rest ? 1 : 0);
                 player.addListener(this);
-                player.addVideoListener(this);
-                player.prepare(m);
+                player.setMediaSource(m);
+                player.prepare();
                 player.setPlayWhenReady(true);
             } catch (Throwable e) { Hooks.log(e); giveUp.run(); }
         }
@@ -450,7 +459,7 @@ final class Preview {
             else h.postDelayed(grab, 600);
         }
 
-        @Override public void onVideoSizeChanged(int w, int hh, int r, float x) {
+        @Override void size(int w, int hh, float x) {
             if (hh == 0) return;
             float q = w * x / hh;
             if (this == main) { out.ratio(q); return; }
@@ -469,7 +478,7 @@ final class Preview {
         }
         private final Runnable stuck = () -> { if (cur != null && first) onPlayerError(null); };
 
-        @Override public void onPlayerError(ExoPlaybackException e) {
+        @Override public void onPlayerError(PlaybackException e) {
             Hooks.log(key + " " + e);
             if (cur == null) return;
             if (this == main && first && tries < 3) {
@@ -510,11 +519,11 @@ final class Preview {
             h.removeCallbacks(grab);
             h.removeCallbacks(stuck);
             if (player == null) return;
-            SimpleExoPlayer p = player;
+            ExoPlayer p = player;
             player = null;
             ts = null;
             if (this == main && first) out.live(key, false);
-            try { p.removeListener(this); p.removeVideoListener(this); p.release(); } catch (Throwable e) { Hooks.log(e); }
+            try { p.removeListener(this); p.release(); } catch (Throwable e) { Hooks.log(e); }
         }
 
         void close() {
@@ -524,12 +533,12 @@ final class Preview {
             key = null;
             resolving = first = false;
             if (this != main) return;
-            if (cues != null) cues.onCues(Collections.emptyList());
+            if (cues != null) cues.accept(Collections.emptyList());
             // an empty video layer still costs the box a full screen of work per frame
             h.postDelayed(gone, 400);
         }
         private final Runnable gone = new Runnable() { @Override public void run() { if (player == null && !full) view.setVisibility(View.INVISIBLE); } };
     }
 
-    com.google.android.exoplayer2.text.TextOutput cues;
+    androidx.core.util.Consumer<List<androidx.media3.common.text.Cue>> cues;
 }

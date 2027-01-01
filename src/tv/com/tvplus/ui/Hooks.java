@@ -39,7 +39,6 @@ public final class Hooks {
             for (int i = 0; i < root.getChildCount(); i++) if (root.getChildAt(i) != s) root.getChildAt(i).setVisibility(View.GONE);
             if (h.type == Host.HOME) home = true;
             if (h.type == Host.SEARCH) {
-                androidx.leanback.app.TvpApp.quiet((androidx.leanback.app.SearchSupportFragment) f);
                 // its hidden microphone button would take the remote away from the keyboard
                 if (f.getView() instanceof ViewGroup) ((ViewGroup) f.getView()).setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
             }
@@ -284,7 +283,8 @@ public final class Hooks {
     /** A page that goes away takes its player along. */
     public static void gone(androidx.fragment.app.Fragment f) {
         try {
-            java.lang.reflect.Field x = f.getClass().getDeclaredField("mPlayer");
+            java.lang.reflect.Field x = null;
+            for (Class<?> c = f.getClass(); x == null && c != null; c = c.getSuperclass()) try { x = c.getDeclaredField("mPlayer"); } catch (NoSuchFieldException e) { }
             x.setAccessible(true);
             if (x.get(f) != null) f.getClass().getMethod("releasePlayer").invoke(f);
         } catch (Throwable e) { log(e); }

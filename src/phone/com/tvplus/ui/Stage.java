@@ -8,7 +8,7 @@ import android.text.TextPaint;
 import android.view.*;
 import android.widget.FrameLayout;
 import androidx.fragment.app.FragmentActivity;
-import androidx.leanback.widget.ObjectAdapter;
+import com.example.idan.box.tv.widget.ObjectAdapter;
 import androidx.recyclerview.widget.*;
 import com.example.idan.box.model.Video;
 import java.util.*;
@@ -19,7 +19,7 @@ final class Stage extends FrameLayout implements Rows.Owner, Rail.Owner, Preview
     final FragmentActivity a;
     private final TextureView shots;
     private final SurfaceView video;
-    private final com.google.android.exoplayer2.ui.SubtitleView subs;
+    private final androidx.media3.ui.SubtitleView subs;
     private final Still still;
     /** Lies between the taker of the card pictures and the film, black while a channel fills the screen. */
     private final View dark;
@@ -97,11 +97,11 @@ final class Stage extends FrameLayout implements Rows.Owner, Rail.Owner, Preview
         addView(head, new LayoutParams(-1, U.px(56)));
         if (h.type == Host.SEARCH) addView(keys = new Keys(a, h, this), new LayoutParams(-1, -2));
         preview = new Preview(a, video, shots, this);
-        subs = new com.google.android.exoplayer2.ui.SubtitleView(a, null);
+        subs = new androidx.media3.ui.SubtitleView(a, null);
         if (home) {
             subs.setVisibility(GONE);
             addView(subs, new LayoutParams(1, 1));
-            preview.cues = subs;
+            preview.cues = subs::setCues;
             live = new Live(a, this, preview);
             addView(live, new LayoutParams(-1, -1));
         }
@@ -133,7 +133,7 @@ final class Stage extends FrameLayout implements Rows.Owner, Rail.Owner, Preview
         postDelayed(slow, 30000);
         off = host.type == Host.HOME && !Fix.online();
         postDelayed(net, 1200);
-        if (host.type == Host.HOME) postDelayed(minute, 30000);
+        if (host.type == Host.HOME) postDelayed(minute, 3000);
         post(() -> a.getWindow().getDecorView().setBackgroundColor(U.BG));
         requestApplyInsets();
         if (keys == null) requestFocus();
@@ -296,7 +296,6 @@ final class Stage extends FrameLayout implements Rows.Owner, Rail.Owner, Preview
         @Override public void onItemRangeChanged(int p, int n) { later(); }
         @Override public void onItemRangeInserted(int p, int n) { later(); }
         @Override public void onItemRangeRemoved(int p, int n) { later(); }
-        @Override public void onItemMoved(int p, int n) { later(); }
     };
     private final Runnable rebuild = this::rebuild;
     void later() { removeCallbacks(rebuild); postDelayed(rebuild, 80); }
@@ -308,6 +307,7 @@ final class Stage extends FrameLayout implements Rows.Owner, Rail.Owner, Preview
         if (ended) return;
         try {
             observe(host.rows());
+            if (first) host.next();   // what is on now, if the guide is already here
             List<Rows.R> l = blank ? new ArrayList<>() : host.build();
             for (Rows.R r : l) observe(r.src);
             // a page with a single list needs no sliding
@@ -471,7 +471,7 @@ final class Stage extends FrameLayout implements Rows.Owner, Rail.Owner, Preview
 
     // ---- life of the page -------------------------------------------------
 
-    private final Runnable minute = new Runnable() { @Override public void run() { if (ended) return; if (getWindowVisibility() == VISIBLE && host.next()) { heroKey = ""; later(); } postDelayed(this, 30000); } };
+    private final Runnable minute = new Runnable() { @Override public void run() { if (ended) return; if (getWindowVisibility() == VISIBLE && host.next()) { heroKey = ""; later(); } postDelayed(this, com.example.idan.box.EPG.EPG_Utils.getEpgJson() == null ? 3000 : 30000); } };
     private boolean asleep;
     /** Place on Home while it is made anew. */
     private static int keep;

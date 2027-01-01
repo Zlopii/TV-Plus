@@ -8,14 +8,17 @@ import android.text.StaticLayout;
 import android.text.TextPaint;
 import android.view.*;
 import android.widget.FrameLayout;
-import androidx.leanback.widget.*;
+import com.example.idan.box.tv.widget.*;
+import androidx.leanback.widget.BaseGridView;
+import androidx.leanback.widget.HorizontalGridView;
 import com.example.idan.box.Classes.Dtos.EpgItemDto;
 import com.example.idan.box.Utils;
 import com.example.idan.box.model.Video;
-import com.google.android.exoplayer2.*;
-import com.google.android.exoplayer2.source.TrackGroup;
-import com.google.android.exoplayer2.source.TrackGroupArray;
-import com.google.android.exoplayer2.trackselection.*;
+import androidx.media3.common.*;
+import androidx.media3.exoplayer.*;
+import androidx.media3.common.TrackGroup;
+import androidx.media3.exoplayer.source.TrackGroupArray;
+import androidx.media3.exoplayer.trackselection.*;
 import java.text.SimpleDateFormat;
 import java.util.*;
 
@@ -229,9 +232,7 @@ final class Live extends FrameLayout {
     }
 
     private List<EpgItemDto> epg() {
-        Video v = current();
-        try { if (v.epgList == null) Utils.setEpgToChannel(v); } catch (Throwable e) { Hooks.log(e); }
-        return v.epgList == null ? Collections.emptyList() : v.epgList;
+        return Fix.guide(current());
     }
     private static String hm(long ms) { return new SimpleDateFormat("HH:mm", Locale.US).format(new Date(ms)); }
     private static String ago(long ms) {

@@ -7,7 +7,10 @@ import android.text.TextPaint;
 import android.view.*;
 import android.widget.FrameLayout;
 import androidx.fragment.app.FragmentActivity;
-import androidx.leanback.widget.*;
+import com.example.idan.box.tv.widget.*;
+import androidx.leanback.widget.BaseGridView;
+import androidx.leanback.widget.VerticalGridView;
+import androidx.leanback.widget.HorizontalGridView;
 import com.example.idan.box.model.Video;
 import java.text.SimpleDateFormat;
 import java.util.*;
@@ -18,7 +21,7 @@ final class Stage extends FrameLayout implements Rows.Owner, Rail.Owner, Preview
     private final FragmentActivity a;
     private final TextureView shots;
     private final SurfaceView video;
-    private final com.google.android.exoplayer2.ui.SubtitleView subs;
+    private final androidx.media3.ui.SubtitleView subs;
     private Live live;
     private float ratio = 16 / 9f;
     private boolean fill;
@@ -93,11 +96,11 @@ final class Stage extends FrameLayout implements Rows.Owner, Rail.Owner, Preview
         top = new Top();
         addView(top, new LayoutParams(-1, U.px(150)));
         preview = new Preview(a, video, shots, this);
-        subs = new com.google.android.exoplayer2.ui.SubtitleView(a, null);
+        subs = new androidx.media3.ui.SubtitleView(a, null);
         if (h.type == Host.HOME) {
             subs.setVisibility(GONE);
             addView(subs, new LayoutParams(-1, -1));
-            preview.cues = subs;
+            preview.cues = subs::setCues;
             live = new Live(a, this, preview);
             addView(live, new LayoutParams(-1, -1));
         }
@@ -113,7 +116,7 @@ final class Stage extends FrameLayout implements Rows.Owner, Rail.Owner, Preview
         postDelayed(slow, 30000);
         off = host.type == Host.HOME && !Fix.online();
         postDelayed(net, 1200);
-        if (host.type == Host.HOME) postDelayed(minute, 30000);
+        if (host.type == Host.HOME) postDelayed(minute, 3000);
         if (host.type == Host.HOME) veil(); else post(() -> a.getWindow().getDecorView().setBackground(null));
     }
 
@@ -175,7 +178,7 @@ final class Stage extends FrameLayout implements Rows.Owner, Rail.Owner, Preview
         }
     };
     private void again() { a.startActivity(a.getIntent().addFlags(android.content.Intent.FLAG_ACTIVITY_NO_ANIMATION)); a.finish(); a.overridePendingTransition(0, 0); }
-    private final Runnable minute = new Runnable() { @Override public void run() { if (ended) return; if (getWindowVisibility() == VISIBLE && host.next()) later(); postDelayed(this, 30000); } };
+    private final Runnable minute = new Runnable() { @Override public void run() { if (ended) return; if (getWindowVisibility() == VISIBLE && host.next()) later(); postDelayed(this, com.example.idan.box.EPG.EPG_Utils.getEpgJson() == null ? 3000 : 30000); } };
 
     private void blank(String s) {
         M m = new M();
@@ -196,7 +199,6 @@ final class Stage extends FrameLayout implements Rows.Owner, Rail.Owner, Preview
         @Override public void onItemRangeChanged(int p, int n) { later(); }
         @Override public void onItemRangeInserted(int p, int n) { later(); }
         @Override public void onItemRangeRemoved(int p, int n) { later(); }
-        @Override public void onItemMoved(int p, int n) { later(); }
     };
     private final Runnable rebuild = this::rebuild;
     void later() { removeCallbacks(rebuild); postDelayed(rebuild, 80); }
@@ -209,6 +211,7 @@ final class Stage extends FrameLayout implements Rows.Owner, Rail.Owner, Preview
         if (ended) return;
         try {
             observe(host.rows());
+            if (first) host.next();   // what is on now, if the guide is already here
             List<Rows.R> l = host.build();
             for (Rows.R r : l) observe(r.src);
             boolean in = grid.hasFocus();

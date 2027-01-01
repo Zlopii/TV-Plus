@@ -8,20 +8,19 @@ import android.text.TextPaint;
 import android.view.*;
 import android.widget.FrameLayout;
 import androidx.fragment.app.Fragment;
-import androidx.leanback.media.PlaybackBaseControlGlue;
+import com.example.idan.box.player.VideoPlayerGlue;
+import com.example.idan.box.tv.app.VideoSupportFragment;
 import com.example.idan.box.Classes.WebapiSingleton;
-import com.example.idan.box.SqlLiteHelpers.SdarotDbHelper;
-import com.example.idan.box.Support.PlaybackSupportFragmentExt;
 import com.example.idan.box.Tasks.Subtitles.SubtitleItem;
 import com.example.idan.box.model.*;
 import com.example.idan.box.player.ExoPlayerTranslateHelper;
-import com.google.android.exoplayer2.*;
-import com.google.android.exoplayer2.source.*;
-import com.google.android.exoplayer2.trackselection.*;
+import androidx.media3.common.*;
+import androidx.media3.exoplayer.*;
+import androidx.media3.exoplayer.source.*;
+import androidx.media3.exoplayer.trackselection.*;
 import java.lang.reflect.Field;
 import java.text.SimpleDateFormat;
 import java.util.*;
-import org.videolan.libvlc.MediaPlayer;
 
 /**
  * The controls of every original player (films, episodes, playlists, Telegram, torrents, radio) for fingers.
@@ -33,7 +32,7 @@ final class Deck extends FrameLayout implements Over.Src {
     private long known;
     private boolean begun;
     private final Mend mend = new Mend(new Mend.Of() {
-        @Override public SimpleExoPlayer exo() { return Deck.this.exo(); }
+        @Override public ExoPlayer exo() { return Deck.this.exo(); }
         @Override public boolean begun() { return begun; }
         @Override public Video video() { return Deck.this.now(); }
         @Override public Activity act() { return a; }
@@ -84,7 +83,7 @@ final class Deck extends FrameLayout implements Over.Src {
             ((ViewGroup) old).setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
             old.getViewTreeObserver().addOnGlobalLayoutListener(this::bare);
         }
-        try { ((PlaybackSupportFragmentExt) f).getProgressBarManager().disableProgressBar(); } catch (Throwable ignored) { }
+        try { ((VideoSupportFragment) f).getProgressBarManager().disableProgressBar(); } catch (Throwable ignored) { }
         bare();
         post(tick);
         requestApplyInsets();
@@ -108,6 +107,8 @@ final class Deck extends FrameLayout implements Over.Src {
 
     /** Puts the old buttons, their shade, the clock and the sound bars away. */
     private void bare() {
+        View all = f.getView();
+        if (all instanceof ViewGroup) for (int i = 0; i < ((ViewGroup) all).getChildCount(); i++) { View v = ((ViewGroup) all).getChildAt(i); if (v.getClass().getName().endsWith("ComposeView") && v.getVisibility() != GONE) v.setVisibility(GONE); }
         for (String n : new String[]{"playback_controls_dock", "playback_fragment_background", "clock", "blast", "progress", "progressBar", "progress_indicator"}) {
             int i = getResources().getIdentifier(n, "id", a.getPackageName());
             View v = i == 0 ? null : a.findViewById(i);
@@ -128,37 +129,36 @@ final class Deck extends FrameLayout implements Over.Src {
     }
     private Object get(String n) { try { Field x = field(n); return x == null ? null : x.get(f); } catch (Throwable e) { return null; } }
 
-    private PlaybackBaseControlGlue<?> glue() { return (PlaybackBaseControlGlue<?>) get("mPlayerGlue"); }
-    private SimpleExoPlayer exo() { Object o = get("mPlayer"); return o instanceof SimpleExoPlayer ? (SimpleExoPlayer) o : null; }
-    private MediaPlayer vlc() { Object o = get("mMediaPlayer"); return o instanceof MediaPlayer ? (MediaPlayer) o : null; }
+    private VideoPlayerGlue glue() { return (VideoPlayerGlue) get("mPlayerGlue"); }
+    private ExoPlayer exo() { Object o = get("mPlayer"); return o instanceof ExoPlayer ? (ExoPlayer) o : null; }
 
-    @Override public boolean playing() { SimpleExoPlayer p = exo(); if (p != null) return p.getPlayWhenReady(); PlaybackBaseControlGlue<?> g = glue(); return g != null && g.isPlaying(); }
+    @Override public boolean playing() { ExoPlayer p = exo(); if (p != null) return p.getPlayWhenReady(); VideoPlayerGlue g = glue(); return g != null && g.isPlaying(); }
     /** While a film waits for the net its player says 0. */
     private long held;
     private long at() {
-        PlaybackBaseControlGlue<?> g = glue();
+        VideoPlayerGlue g = glue();
         long p = g == null ? 0 : Math.max(0, g.getCurrentPosition());
         if (mend.note == null && !mend.busy) held = p;
         return p == 0 && (mend.note != null || mend.busy) ? held : p;
     }
     /** Length of what can be moved through, or 0. */
     private long length() {
-        SimpleExoPlayer p = exo();
+        ExoPlayer p = exo();
         if (p != null) {
             long d = p.getDuration();
             // after an error the length is only known from before
             if (d == C.TIME_UNSET && known > 0) return known;
             return d == C.TIME_UNSET || d <= 0 || !p.isCurrentWindowSeekable() || p.isCurrentWindowDynamic() && d < 180_000 ? 0 : d;
         }
-        PlaybackBaseControlGlue<?> g = glue();
+        VideoPlayerGlue g = glue();
         return g == null ? 0 : Math.max(0, g.getDuration());
     }
-    private boolean stream() { SimpleExoPlayer p = exo(); return p != null ? p.isCurrentWindowDynamic() || ready && p.getDuration() == C.TIME_UNSET && known == 0 && begun : ready && length() == 0; }
-    private boolean audio() { SimpleExoPlayer p = exo(); return p != null ? ready && p.getVideoFormat() == null && p.getAudioFormat() != null : air() != null; }
+    private boolean stream() { ExoPlayer p = exo(); return p != null ? p.isCurrentWindowDynamic() || ready && p.getDuration() == C.TIME_UNSET && known == 0 && begun : ready && length() == 0; }
+    private boolean audio() { ExoPlayer p = exo(); return p != null ? ready && p.getVideoFormat() == null && p.getAudioFormat() != null : air() != null; }
     private Air air() { View v = f.getView(); if (v instanceof ViewGroup) for (int i = 0; i < ((ViewGroup) v).getChildCount(); i++) if (((ViewGroup) v).getChildAt(i) instanceof Air) return (Air) ((ViewGroup) v).getChildAt(i); return null; }
 
     @Override public void toggle() {
-        PlaybackBaseControlGlue<?> g = glue();
+        VideoPlayerGlue g = glue();
         if (g == null || mend.push()) return;
         if (playing()) g.pause(); else g.play();
     }
@@ -207,7 +207,7 @@ final class Deck extends FrameLayout implements Over.Src {
         return "youtube".equals(v.tag) && YTPlaylist.size() > 1 || "music".equals(v.module) && "jango".equals(v.tag) || "mp3".equalsIgnoreCase(v.tag) || "mp3".equalsIgnoreCase(v.description);
     }
     @Override public void skip(int d) {
-        PlaybackBaseControlGlue<?> g = glue();
+        VideoPlayerGlue g = glue();
         if (g == null) return;
         if (many()) fresh();
         try { if (d > 0) g.next(); else g.previous(); } catch (Throwable e) { Hooks.log(e); }
@@ -227,7 +227,7 @@ final class Deck extends FrameLayout implements Over.Src {
 
     private void look() {
         long now = SystemClock.uptimeMillis();
-        SimpleExoPlayer p = exo();
+        ExoPlayer p = exo();
         // the film waits for the answer
         if (Fix.asked && p != null && p.getPlayWhenReady()) p.setPlayWhenReady(false);
         long t = at();
@@ -235,10 +235,6 @@ final class Deck extends FrameLayout implements Over.Src {
         boolean had = ready;
         int s = p == null ? 0 : p.getPlaybackState();
         ready = ready || (p != null ? s == Player.STATE_READY : t > 0);
-        MediaPlayer vp = vlc();
-        // VLC says nothing when an address is dead
-        if (!ready && vp != null && vp.getPlayerState() >= 5) { if (ended == 0) ended = now; else if (now - ended > 2000) { Hooks.toast(U.app, (U.rtl ? "\u200f" : "") + item.title + U.t(" is not available right now", " לא זמין כרגע"), 1).show(); a.finish(); return; } }
-        else if (vp != null && ready && vp.getPlayerState() == 6) { if (ended == 0) ended = now; else if (now - ended > 3000 && !many()) { a.finish(); return; } }
         if (p != null) {
             if (s == Player.STATE_READY) { begun = true; known = Math.max(known, p.getDuration() == C.TIME_UNSET || p.isCurrentWindowDynamic() ? 0 : p.getDuration()); }
             if (s == Player.STATE_READY || s == Player.STATE_BUFFERING) Fix.seen(p, p.getCurrentPosition(), known);
@@ -248,11 +244,11 @@ final class Deck extends FrameLayout implements Over.Src {
         wait = ready && (mend.busy || p != null ? mend.busy || s == Player.STATE_BUFFERING : playing() && now - moved > 900);
         if (ready && !had) { Hooks.log("film after " + Host.tapped() + " ms"); begin(); }
         shape();
-        PlaybackSupportFragmentExt o = (PlaybackSupportFragmentExt) f;
+        VideoSupportFragment o = (VideoSupportFragment) f;
         // while these count as visible the original neither leaves at the end nor on BACK
         if (o.isControlsOverlayVisible()) o.hideControlsOverlay(false);
         bare();
-        if (s == Player.STATE_ENDED) { if (ended == 0) ended = now; else if (now - ended > 3000 && !many()) a.finish(); } else if (vp == null) ended = 0;
+        if (s == Player.STATE_ENDED) { if (ended == 0) ended = now; else if (now - ended > 3000 && !many()) a.finish(); } else ended = 0;
         Object v = now();
         if (v != video && v instanceof Video) {
             video = v;
@@ -306,7 +302,7 @@ final class Deck extends FrameLayout implements Over.Src {
     void question(android.app.AlertDialog d) {
         Fix.asked = true;
         Fix.asking = (Video) get("mVideo");
-        SimpleExoPlayer p = exo();
+        ExoPlayer p = exo();
         if (p != null) p.setPlayWhenReady(false);
         d.setOnKeyListener((x, k, e) -> {
             if (k != KeyEvent.KEYCODE_BACK) return false;
@@ -314,16 +310,16 @@ final class Deck extends FrameLayout implements Over.Src {
             return true;
         });
         d.setCanceledOnTouchOutside(false);
-        d.setOnDismissListener(x -> { if (a.isFinishing()) return; Fix.asked = false; SimpleExoPlayer q = exo(); if (q != null) q.setPlayWhenReady(true); });
+        d.setOnDismissListener(x -> { if (a.isFinishing()) return; Fix.asked = false; ExoPlayer q = exo(); if (q != null) q.setPlayWhenReady(true); });
     }
 
     /** The first picture or the first tone. */
     private void begin() {
-        SimpleExoPlayer p = exo();
+        ExoPlayer p = exo();
         if (p != null) try {
             // calls and other players come first; pulling out the headphones stops the sound
             p.setHandleAudioBecomingNoisy(true);
-            p.setAudioAttributes(new com.google.android.exoplayer2.audio.AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(audio() ? C.CONTENT_TYPE_MUSIC : C.CONTENT_TYPE_MOVIE).build(), true);
+            p.setAudioAttributes(new androidx.media3.common.AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(audio() ? C.AUDIO_CONTENT_TYPE_MUSIC : C.AUDIO_CONTENT_TYPE_MOVIE).build(), true);
             if (audio()) p.setWakeMode(2);
         } catch (Throwable e) { Hooks.log(e); }
         boolean s = audio();
@@ -339,12 +335,12 @@ final class Deck extends FrameLayout implements Over.Src {
         try { Sound.show(a, item.title, item.name.equals(item.title) ? item.sub : item.name, U.logo(item.logo), playing(), many()); } catch (Throwable e) { Hooks.log(e); }
     }
 
-    private float ratio() { SimpleExoPlayer p = exo(); Format v = p == null ? null : p.getVideoFormat(); return v == null || v.height <= 0 || v.width <= 0 ? 16 / 9f : (v.rotationDegrees % 180 == 0 ? v.width * v.pixelWidthHeightRatio / v.height : v.height / (v.width * v.pixelWidthHeightRatio)); }
+    private float ratio() { ExoPlayer p = exo(); Format v = p == null ? null : p.getVideoFormat(); return v == null || v.height <= 0 || v.width <= 0 ? 16 / 9f : (v.rotationDegrees % 180 == 0 ? v.width * v.pixelWidthHeightRatio / v.height : v.height / (v.width * v.pixelWidthHeightRatio)); }
     /** Phones are longer than films: the whole picture, or the whole screen. */
     private void shape() {
-        SimpleExoPlayer p = exo();
-        if (p == null || p.getVideoFormat() == null || sound || !(f instanceof com.example.idan.box.Support.VideoSupportFragmentExt)) return;
-        SurfaceView v = ((com.example.idan.box.Support.VideoSupportFragmentExt) f).getSurfaceView();
+        ExoPlayer p = exo();
+        if (p == null || p.getVideoFormat() == null || sound || !(f instanceof VideoSupportFragment)) return;
+        SurfaceView v = ((VideoSupportFragment) f).getSurfaceView();
         float w = getWidth(), h = getHeight(), x = ratio(), s = w / Math.max(1, h);
         if (v == null || w == 0) return;
         if (Math.abs(x - s) >= .02f) { if (x > s != fill) h = w / x; else w = h * x; }
@@ -372,17 +368,17 @@ final class Deck extends FrameLayout implements Over.Src {
     @Override public String error() { return mend.note; }
     @Override public long[] span() { long n = ready ? length() : 0; return n == 0 ? null : new long[]{0, n, Math.min(n, at())}; }
     @Override public void seek(long to) {
-        PlaybackBaseControlGlue<?> g = glue();
+        VideoPlayerGlue g = glue();
         if (g == null) return;
         long x = Math.max(0, Math.min(length() - 3000, to));
-        g.seekTo(x);
+        exo().seekTo(x);
         last = x;
         moved = SystemClock.uptimeMillis();
     }
     @Override public String stamp(long t) { return stream() ? "-" + hms(Math.max(0, length() - t)) : hms(t); }
     @Override public String[] ends() { return new String[]{hms(0), stream() ? U.t("Live", "שידור חי") : hms(length())}; }
     @Override public int live() { return stream() && ready ? length() > 0 && length() - at() > 30000 ? 2 : 1 : 0; }
-    @Override public void golive() { SimpleExoPlayer p = exo(); if (p != null) p.seekToDefaultPosition(); }
+    @Override public void golive() { ExoPlayer p = exo(); if (p != null) p.seekToDefaultPosition(); }
     @Override public void leave() { a.finish(); }
     @Override public Boolean full() { return null; }
     @Override public void full(boolean on) { }
@@ -432,19 +428,7 @@ final class Deck extends FrameLayout implements Over.Src {
 
     private List<Sheet.Item> tracks(int type) {
         List<Sheet.Item> l = new ArrayList<>();
-        MediaPlayer v = vlc();
-        if (v != null) {
-            try {
-                MediaPlayer.TrackDescription[] d = type == C.TRACK_TYPE_TEXT ? v.getSpuTracks() : v.getAudioTracks();
-                int now = type == C.TRACK_TYPE_TEXT ? v.getSpuTrack() : v.getAudioTrack();
-                if (d != null) for (MediaPlayer.TrackDescription x : d) {
-                    if (x.id < 0 && type != C.TRACK_TYPE_TEXT) continue;
-                    l.add(new Sheet.Item(x.id < 0 ? U.t("Off", "ללא") : x.name, "", x.id == now, () -> { if (type == C.TRACK_TYPE_TEXT) v.setSpuTrack(x.id); else v.setAudioTrack(x.id); }));
-                }
-            } catch (Throwable e) { Hooks.log(e); }
-            return l;
-        }
-        SimpleExoPlayer p = exo();
+        ExoPlayer p = exo();
         Object o = get("mTrackSelector");
         if (p == null || !(o instanceof DefaultTrackSelector)) return l;
         DefaultTrackSelector ts = (DefaultTrackSelector) o;
@@ -459,7 +443,7 @@ final class Deck extends FrameLayout implements Over.Src {
             TrackSelection now = p.getCurrentTrackSelections().get(r);
             for (int i = 0; i < g.length; i++) for (int j = 0; j < (type == C.TRACK_TYPE_TEXT ? g.get(i).length : 1); j++) {
                 Format x = g.get(i).getFormat(j);
-                boolean sel = !dead && now != null && now.getTrackGroup() == g.get(i) && now.getSelectedFormat() == x || !dead && now != null && type != C.TRACK_TYPE_TEXT && now.getTrackGroup() == g.get(i);
+                boolean sel = !dead && now != null && now.getTrackGroup() == g.get(i) && ((ExoTrackSelection) now).getSelectedFormat() == x || !dead && now != null && type != C.TRACK_TYPE_TEXT && now.getTrackGroup() == g.get(i);
                 final int rr = r, ii = i, jj = j;
                 // the original adds an empty track that stands for "none"
                 boolean empty = x.label != null && x.label.contains("ללא כתוביות");
@@ -484,7 +468,7 @@ final class Deck extends FrameLayout implements Over.Src {
     private void translate() {
         try {
             new ExoPlayerTranslateHelper(a, exo(), (Video) get("mVideo"), (MediaSource[]) get("mso"), (MediaSource) get("VideoMedia"), (TrackSelector) get("mTrackSelector"), (List<SubtitleItem>) get("translatedSource"))
-                    .startTranslationTask(SdarotDbHelper.FeedEntry.COLUMN_NAME_ENG, x -> { try { field("translatedSource").set(f, x); } catch (Throwable e) { Hooks.log(e); } });
+                    .startTranslationTask("eng", x -> { try { field("translatedSource").set(f, x); } catch (Throwable e) { Hooks.log(e); } });
             Hooks.toast(a, U.t("Looking for subtitles to translate…", "מחפש כתוביות לתרגום…"), 0).show();
         } catch (Throwable e) { Hooks.log(e); }
     }

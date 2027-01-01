@@ -38,8 +38,8 @@ final class M {
             } else if (o instanceof Rows.Note) {
                 m.key = "n";
                 m.title = m.name = ((Rows.Note) o).text;
-            } else if (o instanceof androidx.leanback.widget.Action) {
-                androidx.leanback.widget.Action i = (androidx.leanback.widget.Action) o;
+            } else if (o instanceof com.example.idan.box.tv.widget.Action) {
+                com.example.idan.box.tv.widget.Action i = (com.example.idan.box.tv.widget.Action) o;
                 m.key = "b" + i.getId();
                 m.title = m.name = String.valueOf(i.getLabel1()).replaceAll("^[^\\p{L}\\p{N}]+", "").trim();
                 m.icon = i.getId() == 1 ? "play" : i.getId() == 2 ? "clip" : i.getId() == 4 ? "check" : "fav";
@@ -85,6 +85,8 @@ final class M {
         }
         // with a guide the app puts "programme / from -- to" into the title and the next one into the description
         String[] now = guide(v.title), next = guide(v.description);
+        // between two programmes, or before the first one it knows, the app names the one that comes next
+        if (now != null && live && part(now[1], now[2]) >= 1) now = null;
         if (now != null) {
             title = now[0];
             desc = clean(v.studio).replaceAll("^מידע חסר.*", "");
@@ -92,7 +94,7 @@ final class M {
             progress = part(now[1], now[2]);
             meta = next == null ? new String[]{sub} : new String[]{sub, U.t("Next: ", "הבא: ") + next[0]};
         } else {
-            desc = same(v.studio, name) ? "" : clean(v.studio);
+            desc = same(v.studio, name) || live && v.studio.matches("[A-Z0-9_]*") ? "" : clean(v.studio);   // not the code name of where it comes from
             sub = radio ? "" : U.t("Live", "שידור חי");
             meta = new String[]{radio ? U.t("Radio", "רדיו") : U.t("Live", "שידור חי")};
         }
@@ -101,6 +103,7 @@ final class M {
 
     private static String[] guide(String x) {
         if (x == null) return null;
+        x = x.replaceAll("[\u200e\u200f]", "");
         int n = x.lastIndexOf('\n'), d = x.indexOf(" -- ", Math.max(0, n));
         if (n <= 0 || d < 0) return null;
         String a = x.substring(n + 1, d).trim(), b = x.substring(d + 4).trim();

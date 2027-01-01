@@ -15,12 +15,15 @@ import android.widget.TextView;
 import androidx.fragment.app.Fragment;
 import androidx.fragment.app.FragmentActivity;
 import com.tvplus.gen.R;
+import com.example.idan.box.Classes.Dtos.EpgItemDto;
+import com.example.idan.box.EPG.EPG_Utils;
 import com.example.idan.box.SqlLiteHelpers.WatchDBHelper;
 import com.example.idan.box.Tasks.Vod.IPTV.myIPTVAsyncRemoveTask;
 import com.example.idan.box.Utils;
 import com.example.idan.box.model.*;
-import com.google.android.exoplayer2.*;
-import com.google.android.exoplayer2.upstream.HttpDataSource;
+import androidx.media3.common.*;
+import androidx.media3.exoplayer.*;
+import androidx.media3.datasource.HttpDataSource;
 import java.lang.reflect.Field;
 import java.util.*;
 
@@ -28,11 +31,96 @@ import java.util.*;
 public final class Fix {
     private Fix() { }
 
-    // ---- every episode has a place of its own -----------------------------
+    // ---- looking for sources --------------------------------------------------
 
-    /** Invisible sign in front of the episode's own number, behind its name in the list of watched items. */
-    private static final char MARK = '\u200b';
-    private static final List<String> SHOWS = Arrays.asList("11", "12", "13", "23", "24");
+    /** When this thread's round of questions ends, and when it last got an answer. */
+    private static final ThreadLocal<long[]> ROUND = new ThreadLocal<>();
+    public static Object answer(java.util.concurrent.Future<?> f) throws Exception {
+        long now = SystemClock.elapsedRealtime();
+        long[] r = ROUND.get();
+        if (r == null || now - r[1] > 500) ROUND.set(r = new long[]{now + 8000, 0});
+        try { return f.get(Math.max(1, r[0] - now), java.util.concurrent.TimeUnit.MILLISECONDS); }
+        finally { r[1] = SystemClock.elapsedRealtime(); }
+    }
+
+    // ---- the programme guide -------------------------------------------------
+
+    private static Object read;
+    private static final Map<String, List<EpgItemDto>> GUIDE = new HashMap<>();
+    private static String plain(String s) { return s.substring(s.indexOf('/') + 1).toLowerCase(Locale.US).replaceAll("[^a-z0-9]|hd", ""); }
+
+    private static long tried;
+    private static boolean fetching;
+    /** The guide of the day is one small file. The original still has its address, but no longer gets it by itself. */
+    static synchronized void guide(Context c) {
+        long now = SystemClock.elapsedRealtime();
+        boolean there = EPG_Utils.getEpgJson() != null;
+        if (fetching || tried > 0 && now - tried < (there ? 3 * 3600_000L : 30_000)) return;
+        fetching = true;
+        tried = now;
+        java.io.File f = new java.io.File(c.getCacheDir(), "guide.zip");
+        new Thread(() -> {
+            try {
+                boolean old = System.currentTimeMillis() - f.lastModified() > 3 * 3600_000L;
+                if (!there && f.length() > 0 && System.currentTimeMillis() - f.lastModified() < 30 * 3600_000L) unpack(f);
+                if (!old && EPG_Utils.getEpgJson() != null) return;
+                java.net.HttpURLConnection h = (java.net.HttpURLConnection) new java.net.URL(Utils.getEpgUrl()).openConnection();
+                h.setConnectTimeout(10000);
+                h.setReadTimeout(15000);
+                java.io.File t = new java.io.File(c.getCacheDir(), "guide.tmp");
+                try (java.io.InputStream i = h.getInputStream(); java.io.FileOutputStream o = new java.io.FileOutputStream(t)) {
+                    byte[] b = new byte[16384];
+                    for (int n; (n = i.read(b)) > 0; ) o.write(b, 0, n);
+                }
+                unpack(t);
+                t.renameTo(f);
+            } catch (Throwable e) { Hooks.log(e); } finally { fetching = false; }
+        }, "guide").start();
+    }
+    private static void unpack(java.io.File f) throws Exception {
+        try (java.util.zip.ZipInputStream z = new java.util.zip.ZipInputStream(new java.io.BufferedInputStream(new java.io.FileInputStream(f)))) {
+            if (z.getNextEntry() == null) throw new java.io.IOException("guide: empty");
+            EPG_Utils.setEpgJson(com.google.gson.JsonParser.parseReader(new java.io.InputStreamReader(z, "UTF-8")));
+        }
+    }
+
+    /** The original gathers the coming days channel by channel, and only while nobody watches. What runs now comes from the file of the day. */
+    public static synchronized List<EpgItemDto> guide(List<EpgItemDto> has, String channel) {
+        if (channel == null) return has;
+        try {
+            com.google.gson.JsonElement j = EPG_Utils.getEpgJson();
+            if (j == null || !j.isJsonObject()) return has;
+            if (j != read) { GUIDE.clear(); read = j; }
+            String k = plain(channel);
+            List<EpgItemDto> l = GUIDE.get(k);
+            if (l == null) {
+                String want = k.equals("kan11") ? "kan" : k.equals("channel16") ? "rw16" : k;
+                l = new ArrayList<>();
+                for (String s : j.getAsJsonObject().keySet()) if (plain(s).equals(want)) { l = EPG_Utils.getEpgForChannel(s); break; }
+                GUIDE.put(k, l);
+            }
+            if (l.isEmpty()) return has;
+            if (has == null || has.isEmpty()) return new ArrayList<>(l);
+            long from = Long.MAX_VALUE;
+            for (EpgItemDto e : has) from = Math.min(from, e.start);
+            List<EpgItemDto> both = new ArrayList<>();
+            for (EpgItemDto e : l) if (e.start < from) both.add(e);
+            both.addAll(has);
+            return both;
+        } catch (Throwable e) { Hooks.log(e); return has; }
+    }
+    /** Everything known about a channel's day. */
+    static List<EpgItemDto> guide(Video v) {
+        List<EpgItemDto> l = v.epgList;
+        try {
+            if (v.epgId != null && v.epgId.startsWith("original/")) l = EPG_Utils.getoriginalUpcoming(v.epgId);
+            else if (l == null || l.isEmpty()) { EPG_Utils.setEpgToChannel(v); l = v.epgList; }
+        } catch (Throwable e) { Hooks.log(e); }
+        return l == null ? Collections.emptyList() : l;
+    }
+
+    // ---- copies keep their level ---------------------------------------------
+
     private static final ThreadLocal<VodGridItem> FROM = new ThreadLocal<>();
 
     /** A copy of an item is about to be built. */
@@ -44,39 +132,6 @@ public final class Fix {
         if (v == null) return;
         FROM.remove();
         b.level(v.level);
-    }
-
-    /** The original knows an episode only by the show and its name, so all of the same name shared one mark. */
-    public static VodGridItem own(VodGridItem v) {
-        try {
-            if (v.watchItem == null || v.watchItem.isEmpty() || !"yes".equals(v.isPlay) || v.videoUrl == null || v.title == null || !"vod".equals(v.module) || !SHOWS.contains(v.tag)) return v;
-            WatchItem w = (WatchItem) v.watchItem.get(0);
-            if (w == null || w.TMDB_ID == null || w.name == null || w.name.indexOf(MARK) >= 0) return v;
-            String u = v.videoUrl;
-            int i = u.indexOf('?');
-            String name = v.title + MARK + Integer.toHexString((i > 0 ? u.substring(0, i) : u).hashCode());
-            List<WatchItem> l = new WatchDBHelper(Utils.getAppContext(), "watchDB.db").getWatchedBy_ID(w.TMDB_ID, w.id, name);
-            if (l == null || l.isEmpty()) {
-                l = new ArrayList<>();
-                l.add(new WatchItem.WatchBuilder().isWatched(false).id(w.id).getTMDB_ID(w.TMDB_ID).getGROUP_TMDB_ID(w.GROUP_TMDB_ID).getName(name).getYear(w.year).getSeason(w.season).getEpisode(w.episode).getTime(0L).build());
-                v.isWatched = null;
-            } else v.isWatched = l.get(0).watch ? "yes" : "timer";
-            v.watchItem = l;
-        } catch (Throwable e) { Hooks.log(e); }
-        return v;
-    }
-
-    private static String name(List<?> l, String title) {
-        Object w = l == null || l.isEmpty() ? null : l.get(0);
-        return w instanceof WatchItem && ((WatchItem) w).name != null && ((WatchItem) w).name.indexOf(MARK) >= 0 ? ((WatchItem) w).name : title;
-    }
-    public static String name(Video v) { return name(v.watchItem, v.title); }
-    public static String name(VodGridItem v) { return name(v.watchItem, v.title); }
-
-    /** Which line of the watched list is written: the original wrote over everything of the same show. */
-    public static String where(String original, String show, String name) {
-        if (show == null || name == null) return original;
-        return "tmdb_id LIKE '" + show.replaceAll("'+", "%") + "' AND title LIKE '" + name.replaceAll("'+", "%") + "'";
     }
 
     // ---- how far something was watched ------------------------------------
@@ -95,13 +150,13 @@ public final class Fix {
         return w instanceof WatchItem && ((WatchItem) w).time > 0 && ((WatchItem) w).duration > 0 ? (WatchItem) w : null;
     }
     /** After a lost connection the player knows no length any more, and the original then took everything for watched to the end. */
-    public static long length(SimpleExoPlayer p) {
+    public static long length(ExoPlayer p) {
         WatchItem w = old();
         if (w != null) return w.duration;
         long d = p.getDuration();
         return d > 0 ? d : who == p && length > 0 ? length : 1;
     }
-    public static long at(SimpleExoPlayer p) {
+    public static long at(ExoPlayer p) {
         WatchItem w = old();
         if (w != null) return w.time;
         if (asked) return 0;
@@ -111,8 +166,8 @@ public final class Fix {
     // ---- errors while playing ---------------------------------------------
 
     /** True: taken care of. */
-    public static boolean error(ExoPlaybackException e) {
-        try { Deck d = Deck.now; return d != null && d.broke(e); } catch (Throwable x) { Hooks.log(x); return false; }
+    public static boolean error(PlaybackException x0) {
+        try { ExoPlaybackException e = (ExoPlaybackException) x0; Deck d = Deck.now; return d != null && d.broke(e); } catch (Throwable x) { Hooks.log(x); return false; }
     }
     static int code(Throwable e) {
         for (; e != null; e = e.getCause()) if (e instanceof HttpDataSource.InvalidResponseCodeException) return ((HttpDataSource.InvalidResponseCodeException) e).responseCode;
@@ -164,17 +219,13 @@ public final class Fix {
         return client(b);
     }
 
-    // The original loaded up to twenty minutes of film into memory, and waited for two and a half seconds of it before it began.
-    public static DefaultLoadControl.Builder buffer(DefaultLoadControl.Builder b, int least, int most, int start, int again) { return b.setBufferDurationsMs(60_000, 120_000, 900, 2500); }
-    public static DefaultLoadControl.Builder bytes(DefaultLoadControl.Builder b, int n) { return b.setTargetBufferBytes(U.PHONE ? 80 << 20 : 60 << 20); }
-    public static DefaultLoadControl.Builder time(DefaultLoadControl.Builder b, boolean on) { return b.setPrioritizeTimeOverSizeThresholds(false); }
-
-    /** The big archives say in their list what is inside a film, so its first part does not have to be loaded twice. */
-    public static com.google.android.exoplayer2.source.hls.HlsMediaSource hls(com.google.android.exoplayer2.source.hls.HlsMediaSource.Factory f, android.net.Uri u) {
-        String h = u.getHost() == null ? "" : u.getHost();
-        if (h.endsWith("akamaized.net") || h.endsWith("akamaihd.net") || h.endsWith("mako.co.il") || h.endsWith("13tv.co.il")) f.setAllowChunklessPreparation(true);
-        return f.createMediaSource(u);
+    /** The original keeps up to minutes of film in memory; here a limit in bytes holds, and the picture starts as soon as there is a second of it. */
+    public static DefaultLoadControl.Builder buffer(DefaultLoadControl.Builder b, int least, int most, int start, int again) {
+        least = Math.min(least, 60_000);
+        return b.setBufferDurationsMs(least, Math.max(least, Math.min(most, 120_000)), Math.min(start, 1000), Math.min(again, 2500)).setTargetBufferBytes(U.PHONE ? 128 << 20 : 96 << 20).setPrioritizeTimeOverSizeThresholds(false);
     }
+    /** What was already seen stays for one jump back. */
+    public static DefaultLoadControl.Builder past(DefaultLoadControl.Builder b, int ms, boolean key) { return b.setBackBuffer(Math.min(ms, 11_000), key); }
 
     /** Addresses that were just looked up over the secure way are kept for some minutes. */
     private static final class Names implements okhttp3.Dns {
@@ -209,30 +260,6 @@ public final class Fix {
         return r;
     };
 
-    // ---- radio ------------------------------------------------------------
-
-    /** Some stations are found on a web page. Others now answer with the sound itself, and the original tried to read that to its end. */
-    public static Video station(Video v, String regex, int flags) {
-        String to = v.videoUrl;
-        okhttp3.OkHttpClient c = new okhttp3.OkHttpClient.Builder().connectTimeout(6, java.util.concurrent.TimeUnit.SECONDS).readTimeout(6, java.util.concurrent.TimeUnit.SECONDS).build();
-        try (okhttp3.Response r = c.newCall(new okhttp3.Request.Builder().url(v.videoUrl).header("User-Agent", Utils.getUserAgent()).build()).execute()) {
-            String type = r.header("Content-Type", "");
-            if (type.startsWith("audio") || type.contains("ogg") || type.contains("mpegurl") || r.header("icy-name") != null) to = r.request().url().toString();
-            else {
-                java.io.InputStream in = r.body().byteStream();
-                java.io.ByteArrayOutputStream b = new java.io.ByteArrayOutputStream();
-                byte[] x = new byte[8192];
-                for (int n; b.size() < 1 << 20 && (n = in.read(x)) > 0; ) b.write(x, 0, n);
-                java.util.regex.Matcher m = java.util.regex.Pattern.compile(regex, Math.max(0, flags)).matcher(b.toString("UTF-8"));
-                if (m.find()) {
-                    java.util.regex.Matcher u = java.util.regex.Pattern.compile("https?://[^\"'\\s<>]+").matcher(m.group());
-                    if (u.find()) to = u.group();
-                }
-            }
-            Hooks.log("station " + type + " " + to);
-        } catch (Throwable e) { Hooks.log(e); }
-        return Utils.MapVideo(v, to);
-    }
     /** Channel 9 waited without an end for a page that no longer exists. */
     private static final ThreadLocal<long[]> NAP = new ThreadLocal<>();
     public static void nap(long ms) {
@@ -426,6 +453,6 @@ public final class Fix {
         } catch (Throwable e) { Hooks.log(e); return false; }
     }
 
-    /** Is the page still there? */
-    public static boolean here(Fragment f) { return f != null && f.isAdded() && f.getActivity() != null; }
+    /** From Android 11 on the download folder is open without asking; before that there is one question, for files. */
+    public static boolean allowed(Context c, String[] what) { return android.os.Build.VERSION.SDK_INT >= 30 || c == null || c.checkSelfPermission("android.permission.WRITE_EXTERNAL_STORAGE") == 0; }
 }

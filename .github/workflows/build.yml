@@ -1,9 +1,9 @@
 name: Build and release
 
-# Every day: is there a newer original app? If so rebuild TV-Plus from it, start it on an emulator, and publish it.
+# Every hour: is there a newer original app? If so rebuild TV-Plus from it, start it on an emulator, and publish it.
 # By hand (Actions > Build and release > Run workflow): rebuild the current version, e.g. after changing VERSION.
 on:
-  schedule: [{cron: '17 4 * * *'}]
+  schedule: [{cron: '17 * * * *'}]
   workflow_dispatch:
     inputs:
       publish: {description: 'Publish as a release', type: boolean, default: true}
@@ -12,7 +12,23 @@ permissions: {contents: write, issues: write}
 concurrency: {group: build}
 
 jobs:
+  # takes seconds, so it can run often: compares two version numbers
+  look:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env: {GH_TOKEN: '${{ github.token }}'}
+    outputs: {newer: '${{ steps.look.outputs.newer }}'}
+    steps:
+      - uses: actions/checkout@v5
+      - id: look
+        env: {ORIGINAL_NEWS: '${{ vars.ORIGINAL_NEWS }}', LOOK: '1'}
+        run: |
+          export SKIP=$(gh issue list --state open --json title -q '.[].title' | sed -nE 's/^Original ([0-9.]+) needs manual work$/\1/p' | sort -V | tail -1)
+          python3 scripts/update.py vendor | tee -a "$GITHUB_OUTPUT"
+
   build:
+    needs: look
+    if: needs.look.outputs.newer == 'true' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env: {GH_TOKEN: '${{ github.token }}'}
@@ -54,13 +70,16 @@ jobs:
           mkdir -p keystore && echo "$KEYSTORE_B64" | base64 -d > keystore/tvplus.jks && printf %s "$KEYSTORE_PASS" > keystore/password.txt
           ./build.sh tv
           ./build.sh phone & a=$!; ./build.sh phone32 & b=$!; wait $a; wait $b
-      - name: Let the emulator use the hardware
+      - name: Make room, and let the emulator use the hardware
         if: steps.build.outcome == 'success'
-        run: echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules && sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+        run: |
+          rm -rf build/tv build/phone build/phone32
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/lib/android/sdk/ndk; df -h / | tail -1
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules && sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
       - name: Start both apps on an emulator
         if: steps.build.outcome == 'success'
         uses: reactivecircus/android-emulator-runner@v2
-        with: {api-level: 34, target: google_apis, arch: x86_64, script: ./scripts/smoke.sh}
+        with: {api-level: 34, target: google_apis, arch: x86_64, emulator-boot-timeout: 240, disk-size: 6000M, script: ./scripts/smoke.sh}
       - name: Publish
         if: steps.build.outcome == 'success' && (github.event_name == 'schedule' || inputs.publish)
         run: |

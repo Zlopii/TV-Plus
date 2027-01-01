@@ -8,8 +8,8 @@ import android.text.TextPaint;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
-import androidx.leanback.app.TvpApp;
-import androidx.leanback.app.SearchSupportFragment;
+import com.example.idan.box.tv.app.TvpApp;
+import com.example.idan.box.tv.app.SearchSupportFragment;
 import java.util.*;
 
 /** Search field with an own keyboard, made for the remote. */

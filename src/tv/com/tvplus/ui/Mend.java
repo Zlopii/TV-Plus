@@ -5,19 +5,19 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
 import com.example.idan.box.model.Video;
-import com.google.android.exoplayer2.ExoPlaybackException;
-import com.google.android.exoplayer2.SimpleExoPlayer;
+import androidx.media3.exoplayer.ExoPlaybackException;
+import androidx.media3.exoplayer.ExoPlayer;
 
 /** A film, an episode or a station that breaks off: waits for the connection, goes on at the same place, and says what is going on. */
 final class Mend {
-    interface Of { SimpleExoPlayer exo(); boolean begun(); Video video(); Activity act(); }
+    interface Of { ExoPlayer exo(); boolean begun(); Video video(); Activity act(); }
 
     /** What is said in the middle of the screen. */
     String note;
     boolean busy;
     private final Of o;
     private final Handler h = new Handler(Looper.getMainLooper());
-    private int tries;
+    private int tries, refused;
     private long good;
 
     Mend(Of x) { o = x; }
@@ -39,6 +39,8 @@ final class Mend {
         if (!o.begun()) {
             // nobody will find it on the second try; Cover says so
             if (c == 404 || c == 410) { o.act().finish(); return true; }
+            // the original asks three times, and then leaves a black screen
+            if (++refused >= 3) { o.act().finish(); return true; }
             return false;
         }
         // an address that has run out is asked for anew by the original
@@ -50,12 +52,12 @@ final class Mend {
     private void later(long ms) { busy = true; h.removeCallbacks(again); h.postDelayed(again, ms); }
     private final Runnable again = new Runnable() {
         @Override public void run() {
-            SimpleExoPlayer p = o.exo();
+            ExoPlayer p = o.exo();
             if (p == null || o.act().isFinishing()) return;
             if (!Fix.online()) { note = Fix.offline(); later(2000); return; }
             note = null;
             busy = false;
-            p.retry();
+            p.prepare();
         }
     };
 
@@ -65,7 +67,7 @@ final class Mend {
         note = null;
         if (good == 0) good = now; else if (now - good > 15000) tries = 0;
     }
-    void end() { h.removeCallbacks(again); busy = false; note = null; tries = 0; }
+    void end() { h.removeCallbacks(again); busy = false; note = null; tries = refused = 0; }
     /** Play was pressed on a channel that has given up. */
     boolean push() { if (note == null || busy) return false; tries = 0; note = null; later(0); return true; }
 }

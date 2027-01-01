@@ -7,11 +7,11 @@ import android.view.ViewGroup;
 import android.widget.FrameLayout;
 import androidx.fragment.app.Fragment;
 import androidx.fragment.app.FragmentActivity;
-import androidx.leanback.app.BrowseSupportFragment;
-import androidx.leanback.app.DetailsSupportFragment;
-import androidx.leanback.app.TvpApp;
-import androidx.leanback.app.SearchSupportFragment;
-import androidx.leanback.widget.*;
+import com.example.idan.box.tv.app.BrowseSupportFragment;
+import com.example.idan.box.tv.app.DetailsSupportFragment;
+import com.example.idan.box.tv.app.TvpApp;
+import com.example.idan.box.tv.app.SearchSupportFragment;
+import com.example.idan.box.tv.widget.*;
 import com.tvplus.gen.R;
 import com.example.idan.box.Utils;
 import com.example.idan.box.model.*;
@@ -62,7 +62,6 @@ final class Host {
         android.content.SharedPreferences p = Utils.getDefaultSharedPref(a);
         StringBuilder b = new StringBuilder();
         try { b.append(Utils.isAppShow(a)); } catch (Throwable e) { Hooks.log(e); }
-        try { b.append(Utils.getFavoritePosAsString(a)); } catch (Throwable e) { Hooks.log(e); }
         return b.toString();
     }
     /** Programmes that are over give way to the next one; the original looks only now and then. */
@@ -70,11 +69,13 @@ final class Host {
         boolean any = false;
         ObjectAdapter all = rows();
         if (type != HOME || all == null) return false;
+        Fix.guide(a);
         for (int i = 0; i < all.size(); i++) if (all.get(i) instanceof ListRow) for (Object o : list(((ListRow) all.get(i)).getAdapter())) if (o instanceof Video && M.isLive((Video) o)) {
             Video v = (Video) o;
-            if (M.of(v, M.LIVE).progress < 1) continue;
+            float done = M.of(v, M.LIVE).progress;
+            if (done >= 0 && done < 1) continue;
             String old = v.title;
-            try { Utils.setEpgToChannel(v); } catch (Throwable e) { Hooks.log(e); }
+            try { com.example.idan.box.EPG.EPG_Utils.setEpgToChannel(v); } catch (Throwable e) { Hooks.log(e); }
             any |= !String.valueOf(old).equals(v.title);
         }
         return any;
@@ -102,6 +103,7 @@ final class Host {
 
     void open() {
         if (type != HOME) return;
+        Fix.guide(a);
         java.io.File v = new java.io.File(a.getFilesDir(), "version.txt");
         if (!v.exists()) firstRun(v, 0, new android.os.Handler(android.os.Looper.getMainLooper()));
         for (long id : new long[]{37, 38, 371, 381}) Tmdb.popular(a, id, l -> { popular.put(id, l); if (refresh != null) refresh.run(); });

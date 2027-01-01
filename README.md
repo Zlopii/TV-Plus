@@ -12,9 +12,9 @@ Get the file for your device from the [latest release](../../releases/latest).
 
 | Device | File | Needs |
 |---|---|---|
-| Android TV, Google TV, TV boxes | `TV-Plus-tv.apk` | Android 5 or newer |
-| Phones and tablets | `TV-Plus-phone.apk` | Android 5 or newer, 64-bit |
-| Older 32-bit phones | `TV-Plus-phone32.apk` | Android 5 or newer |
+| Android TV, Google TV, TV boxes | `TV-Plus-tv.apk` | Android 7 or newer |
+| Phones and tablets | `TV-Plus-phone.apk` | Android 7 or newer, 64-bit |
+| Older 32-bit phones | `TV-Plus-phone32.apk` | Android 7 or newer |
 
 Open the file on the device and allow installing from that source when Android asks. If the phone version answers "App not installed", take the 32-bit file.
 

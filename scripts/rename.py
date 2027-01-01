@@ -1,5 +1,5 @@
 """Makes this build an app of its own, installed next to the original. Safe to run more than once."""
-import re,sys,os,shutil
+import re,sys,os,shutil,glob
 A=sys.argv[1]; N=os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OLD,NEW='original.app','app.tvplus.tv'
 def sub(f,fn):
@@ -17,7 +17,7 @@ def manifest(s):
         s=s[:i]+'<activity android:exported="true" android:name="com.tvplus.ui.Open" android:screenOrientation="landscape" android:theme="@style/TvpOpen">'+f.group(0)+'\n        </activity>\n        '+s[i:i+f.start()]+s[i+f.end():]
     return s
 sub(A+'/AndroidManifest.xml',manifest)
-sub(A+'/smali/com/example/idan/box/BuildConfig.smali',lambda s:s.replace(OLD,NEW))
+sub(glob.glob(A+"/smali*/com/example/idan/box/Utils.smali")[0][:-len("Utils.smali")].replace("\\","/")+'BuildConfig.smali',lambda s:s.replace(OLD,NEW))
 for v in ('values','values-iw'):
     sub(A+'/res/%s/strings.xml'%v,lambda s:re.sub(r'(<string name="app_name">)[^<]*',r'\g<1>'+'TV-Plus',s))
 # pictures are drawn by art/icon.py + art/make-icon.js

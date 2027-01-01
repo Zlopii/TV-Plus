@@ -7,10 +7,6 @@ was=size()
 for d in glob.glob(A+'/lib/*'):
     if os.path.basename(d) not in KEEP: shutil.rmtree(d)
 assert all(os.path.isdir(A+'/lib/'+k) for k in KEEP)
-# a second torrent engine: only a class that nothing calls belongs to it
-used=[f for f in glob.glob(A+'/smali*/com/example/**/*.smali',recursive=True) if '/frostwire/' not in f.replace('\\','/') and 'frostwire' in open(f,encoding='utf8').read()]
-assert not used,used
-for f in glob.glob(A+'/lib/*/libjlibtorrent*'): os.remove(f)
 # pictures: no larger than a tile can show, as WebP. The name stays, so everything that asks for them still finds them
 n=0
 for f in glob.glob(A+'/res/drawable*/*'):

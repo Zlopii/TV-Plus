@@ -9,8 +9,8 @@ import android.view.View;
 import android.view.ViewGroup;
 import androidx.fragment.app.Fragment;
 import com.example.idan.box.model.Video;
-import com.google.android.exoplayer2.Player;
-import com.google.android.exoplayer2.SimpleExoPlayer;
+import androidx.media3.common.Player;
+import androidx.media3.exoplayer.ExoPlayer;
 import java.lang.reflect.Field;
 
 /** Lies over the original player until its first picture is there: the art of the chosen item instead of a black screen. */
@@ -73,14 +73,14 @@ final class Cover extends View {
             boolean ready = field == null;
             try {
                 Object o = field == null ? null : field.get(fragment);
-                if (o instanceof SimpleExoPlayer) {
-                    SimpleExoPlayer p = (SimpleExoPlayer) o;
+                if (o instanceof ExoPlayer) {
+                    ExoPlayer p = (ExoPlayer) o;
                     if (p != heard) { heard = p; p.addListener(new Gone((Activity) getContext(), name)); }
                     ready = p.getPlaybackState() == Player.STATE_READY && (p.getVideoFormat() == null || p.getVideoDecoderCounters() != null && p.getVideoDecoderCounters().renderedOutputBufferCount > 0);
                     sound = ready && p.getVideoFormat() == null && p.getAudioFormat() != null;
                     // an error message of the player must stay readable
-                    if (p.getPlaybackError() != null) ready = true;
-                } else if (o instanceof org.videolan.libvlc.MediaPlayer) ready = ((org.videolan.libvlc.MediaPlayer) o).getTime() > 0;
+                    if (p.getPlayerError() != null) ready = true;
+                }
             } catch (Throwable e) { ready = true; }
             if (ready || SystemClock.uptimeMillis() - born > 25000) leave(); else postDelayed(this, 80);
         }
@@ -91,7 +91,7 @@ final class Cover extends View {
     private static final class Gone extends Ears {
         private final Activity a; private final String name;
         Gone(Activity x, String n) { a = x; name = n; }
-        @Override public void onPlayerError(com.google.android.exoplayer2.ExoPlaybackException e) {
+        @Override public void onPlayerError(androidx.media3.common.PlaybackException e) {
             Throwable why = e;
             while (why.getCause() != null) why = why.getCause();
             Hooks.log("playback error " + why);

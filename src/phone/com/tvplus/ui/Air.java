@@ -25,7 +25,6 @@ final class Air extends View implements Target {
         player.addView(x, Math.min(1, player.getChildCount()), new ViewGroup.LayoutParams(-1, -1));
         x.setAlpha(0);
         x.animate().alpha(1).setDuration(300).start();
-        if (f instanceof androidx.leanback.app.PlaybackSupportFragment) ((androidx.leanback.app.PlaybackSupportFragment) f).setBackgroundType(0);
         // the player's own drawing of a radio and its title would say the same thing again, across this one
         int[] ids = {id(a, "image"), id(a, "description_dock")};
         player.getViewTreeObserver().addOnGlobalLayoutListener(() -> { View shade = player.findViewById(id(a, "playback_fragment_background")); if (shade != null) shade.setVisibility(INVISIBLE); for (int i : ids) { View v = i == 0 ? null : player.findViewById(i); if (v != null && v.getVisibility() == VISIBLE) v.setVisibility(INVISIBLE); } });
