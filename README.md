@@ -1,5 +1,26 @@
 <p align="center"><img src="art/cover.png" alt="TV-Plus" width="100%"></p>
 
+<div dir="rtl">
+
+## התקנה בטלוויזיה
+
+### [⬇ הורדה לטלוויזיה](../../releases/latest/download/TV-Plus-tv.apk)
+
+1. בטלוויזיה פותחים את חנות Google Play ומתקינים את האפליקציה **Downloader**.
+2. פותחים את Downloader, ואם הוא מבקש גישה לקבצים, מאשרים.
+3. בשורת הכתובת מקלידים <code dir="ltr">github.com/Zlopii/TV-Plus</code> ולוחצים Go.
+4. לוחצים על **הורדה לטלוויזיה** שכאן למעלה ומחכים שההורדה תסתיים.
+5. לוחצים Install. אם הטלוויזיה חוסמת, נכנסים להגדרות שהיא מציעה, מאשרים ל-Downloader להתקין אפליקציות, וחוזרים אחורה.
+6. פותחים את TV-Plus.
+
+בפעם הראשונה שמופיע חלון עדכון, לוחצים **עדכון** ומאשרים ל-TV-Plus להתקין אפליקציות. באנדרואיד 12 ומעלה העדכונים הבאים יותקנו לבד.
+
+**בטלפון:** [הורדה לטלפון](../../releases/latest/download/TV-Plus-phone.apk). לטלפון ישן או חלש: [גרסת Lite](../../releases/latest/download/TV-Plus-phone-lite.apk).
+
+</div>
+
+---
+
 Israeli live TV, catch-up, films, series, radio and your own IPTV lists in one app. There is one version for televisions, driven by the remote, and one for phones, driven by touch.
 
 | | |
@@ -12,9 +33,9 @@ Get the file for your device from the [latest release](../../releases/latest).
 
 | Device | File | Needs |
 |---|---|---|
-| Android TV, Google TV, TV boxes | `TV-Plus-tv.apk` | Android 7 or newer |
-| Phones and tablets | `TV-Plus-phone.apk` | Android 7 or newer, 64-bit |
-| **Lite:** old and weak phones | `TV-Plus-phone-lite.apk` | Android 7 or newer, 32-bit |
+| Android TV, Google TV, TV boxes | [`TV-Plus-tv.apk`](../../releases/latest/download/TV-Plus-tv.apk) | Android 7 or newer |
+| Phones and tablets | [`TV-Plus-phone.apk`](../../releases/latest/download/TV-Plus-phone.apk) | Android 7 or newer, 64-bit |
+| **Lite:** old and weak phones | [`TV-Plus-phone-lite.apk`](../../releases/latest/download/TV-Plus-phone-lite.apk) | Android 7 or newer, 32-bit |
 
 Open the file on the device and allow installing from that source when Android asks. If the phone version answers "App not installed", take the other phone file.
 
