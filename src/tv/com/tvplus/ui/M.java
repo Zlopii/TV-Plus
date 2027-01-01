@@ -69,6 +69,12 @@ final class M {
         return ("videoEx".equals(v.module) ? "x" + Integer.toHexString((v.videoUrl + "").hashCode()) : "radio".equals(v.module) ? "r" + v.tag : "c" + v.id);
     }
 
+    /** The number a channel is known by. Since original 2 the id only counts the list; the number is in the tag ("09", "12x"). */
+    private static long channel(Video v) {
+        String t = v.id < 1000000 || v.tag == null ? "" : v.tag.replaceAll("[^0-9]", "");
+        return t.isEmpty() || t.length() > 6 ? v.id : Long.parseLong(t);
+    }
+
     private void video(Video v) {
         key = key(v);
         boolean radio = "radio".equals(v.module);
@@ -76,8 +82,8 @@ final class M {
         if (live) channel = key;
         name = channelName(v);
         title = name;
-        logo = radio ? U.radioLogo(v.tag) : "videoEx".equals(v.module) ? null : U.channelLogo(v.id);
-        number = live && !"videoEx".equals(v.module) ? String.valueOf(v.id) : null;
+        logo = radio ? U.radioLogo(v.tag) : "videoEx".equals(v.module) ? null : U.channelLogo(channel(v));
+        number = live && !"videoEx".equals(v.module) ? String.valueOf(channel(v)) : null;
         fav = Utils.isInFAV(v);
         if (!live && !radio && v.watchItem != null && !v.watchItem.isEmpty() && v.watchItem.get(0) instanceof WatchItem) {
             String s = ((WatchItem) v.watchItem.get(0)).TMDB_ID;

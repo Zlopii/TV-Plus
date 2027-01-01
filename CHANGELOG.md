@@ -1,5 +1,14 @@
 # Changes
 
+## 2.1.1
+
+**Fixed**
+- The live channels show their logos again. They had turned into plain names with 2.0.0.
+- Typing a channel number on the remote works again in the player.
+
+**Changed**
+- TV-Plus is public. The app no longer needs a key of its own to find updates.
+
 ## 2.1.0
 
 **New**

@@ -43,20 +43,18 @@ jobs:
         run: ./scripts/tools.sh
       - name: Look for a newer original
         id: original
-        env: {ORIGINAL_NEWS: '${{ vars.ORIGINAL_NEWS }}'}
+        env: {ORIGINAL_NEWS: '${{ vars.ORIGINAL_NEWS }}', FETCH: "${{ github.event_name == 'workflow_dispatch' && 'always' || '' }}"}
         run: |
           export SKIP=$(./scripts/skip.sh)
           export ANDROID_BUILD_TOOLS=$PWD/.tools/sdk/build-tools/34.0.0
           python scripts/update.py vendor | tee -a "$GITHUB_OUTPUT"
-      - name: Fetch the original this version is built on
-        if: steps.original.outputs.newer != 'true' && github.event_name == 'workflow_dispatch'
-        run: gh release download "original-$(cat BASE)" -p original.apk -D vendor --clobber
       - name: Take over the new version
         if: steps.original.outputs.newer == 'true'
         run: |
           echo '${{ steps.original.outputs.version }}' > BASE
           python - <<'P'
-          v=[int(x) for x in open('VERSION').read().split('.')]; v[1]+=1; v[2]=0; open('VERSION','w').write('.'.join(map(str,v))+'\n')
+          v=[int(x) for x in open('VERSION').read().split('.')]; v[1]+=1; v[2]=0; n='.'.join(map(str,v)); open('VERSION','w').write(n+'\n')
+          s=open('CHANGELOG.md',encoding='utf8').read(); open('CHANGELOG.md','w',encoding='utf8').write(s.replace('# Changes\n','# Changes\n\n## '+n+'\n\nBuilt on original '+open('BASE').read().strip()+'.\n',1))
           P
       - name: Build
         id: build
@@ -65,7 +63,6 @@ jobs:
           KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
           KEYSTORE_PASS: ${{ secrets.KEYSTORE_PASS }}
           UPDATE_REPO: ${{ github.repository }}
-          UPDATE_TOKEN: ${{ secrets.UPDATE_TOKEN }}
         run: |
           mkdir -p keystore && echo "$KEYSTORE_B64" | base64 -d > keystore/tvplus.jks && printf %s "$KEYSTORE_PASS" > keystore/password.txt
           ./build.sh tv
@@ -88,9 +85,8 @@ jobs:
             git config user.name 'github-actions[bot]'; git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
             git commit -am "Rebuild from original $(cat BASE)" && git push
           fi
-          gh release view "original-$(cat BASE)" >/dev/null 2>&1 || gh release create "original-$(cat BASE)" vendor/original.apk --prerelease --title "Original $(cat BASE)" --notes "Input for the build, unchanged."
           [ -z "$(git ls-remote --tags origin "$v")" ] || { echo "$v exists already"; exit 1; }
-          gh release create "$v" build/TV-Plus-*.apk --target "$(git rev-parse HEAD)" --title "TV-Plus $(cat VERSION)" --latest --notes "Built from original version $(cat BASE)."
+          gh release create "$v" build/TV-Plus-*.apk --target "$(git rev-parse HEAD)" --title "TV-Plus $(cat VERSION)" --latest --notes "$(python scripts/notes.py)"
       - name: Report a version that does not fit
         if: failure() && steps.original.outputs.newer == 'true'
         run: |

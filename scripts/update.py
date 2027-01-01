@@ -2,7 +2,7 @@
 
 Usage: update.py <folder>   Writes <folder>/original.apk and prints key=value lines for GitHub Actions.
 Needs ORIGINAL_NEWS (address of the maker's version file; it also holds the download link) and ANDROID_BUILD_TOOLS.
-Without a newer version it fetches the one that TV-Plus is built on only if FETCH=always.
+Without a newer version it fetches the one that TV-Plus is built on only if FETCH=always (to build TV-Plus again).
 LOOK=1 only compares the numbers and downloads nothing.
 SKIP names a version that is already known not to fit.
 """
@@ -28,10 +28,11 @@ def main():
     said=max(re.findall(r'"(?:dropVersion|telegramVersion)"\s*:\s*"([\d.]+)"',news),key=num)
     newer=num(said)>num(base) and num(said)!=num(os.environ.get('SKIP',''))
     print(f'original {said}, built on {base}, skip {os.environ.get("SKIP","")}',file=sys.stderr)
-    if newer and not os.environ.get('LOOK'):
+    if (newer or os.environ.get('FETCH')=='always') and not os.environ.get('LOOK'):
         f=out+'/original.apk'; load(base64.b64decode(re.search(r'"file"\s*:\s*"(aHR0[\w+/=]+)"',news).group(1)).decode(),f)
         name,v,ok=info(f)
         if name!='original.app' or not ok: os.remove(f); sys.exit(f'refused: {name} {v} is not signed by the maker of the original')
-        said=v; newer=num(v)>num(base)
+        said=v; newer=newer and num(v)>num(base)
+        if not newer and num(v)!=num(base): os.remove(f); sys.exit(f'the maker offers {v}, this TV-Plus needs {base}: build it on a computer that has that file')
     print('version='+said); print('newer='+str(newer).lower())
 main()
