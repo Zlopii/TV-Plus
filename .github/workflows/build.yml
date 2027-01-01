@@ -54,13 +54,16 @@ jobs:
           mkdir -p keystore && echo "$KEYSTORE_B64" | base64 -d > keystore/tvplus.jks && printf %s "$KEYSTORE_PASS" > keystore/password.txt
           ./build.sh tv
           ./build.sh phone & a=$!; ./build.sh phone32 & b=$!; wait $a; wait $b
-      - name: Let the emulator use the hardware
+      - name: Make room, and let the emulator use the hardware
         if: steps.build.outcome == 'success'
-        run: echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules && sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+        run: |
+          rm -rf build/tv build/phone build/phone32
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/lib/android/sdk/ndk; df -h / | tail -1
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules && sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
       - name: Start both apps on an emulator
         if: steps.build.outcome == 'success'
         uses: reactivecircus/android-emulator-runner@v2
-        with: {api-level: 34, target: google_apis, arch: x86_64, script: ./scripts/smoke.sh}
+        with: {api-level: 34, target: google_apis, arch: x86_64, emulator-boot-timeout: 240, disk-size: 6000M, script: ./scripts/smoke.sh}
       - name: Publish
         if: steps.build.outcome == 'success' && (github.event_name == 'schedule' || inputs.publish)
         run: |
