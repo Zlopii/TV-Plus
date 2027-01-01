@@ -1,5 +1,10 @@
 # Changes
 
+## 2.0.1
+
+**Fixed**
+- The live pictures on Home came to a stop when Home was rebuilt, for example after the notice at the first start or after a change in the favourites.
+
 ## 2.0.0
 
 Built on original 2.0.00, which was rewritten from the ground up. The TV-Plus screens were moved over to it.

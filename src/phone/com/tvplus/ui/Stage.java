@@ -494,6 +494,12 @@ final class Stage extends FrameLayout implements Rows.Owner, Rail.Owner, Preview
         if (on) { preview.start(); if (now != null && now.live && awake) preview.focus((Video) now.item); } else preview.pause();
     }
     @Override protected void onConfigurationChanged(android.content.res.Configuration c) { super.onConfigurationChanged(c); if (live != null) live.small(small()); }
+    /** A Home that was built anew can come into a window that already has the focus; then nobody tells it to start the pictures. */
+    @Override protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        postDelayed(() -> { if (!ended && hasWindowFocus() && host.type == Host.HOME && !watching() && getWindowVisibility() == VISIBLE) { preview.start(); if (now != null && now.live && awake) preview.focus((Video) now.item); } }, 700);
+    }
+
     @Override protected void onDetachedFromWindow() {
         super.onDetachedFromWindow();
         end();

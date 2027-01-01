@@ -428,6 +428,12 @@ final class Stage extends FrameLayout implements Rows.Owner, Rail.Owner, Preview
         if (rail.open) rail.requestFocus(); else if (keys != null && rows.list.isEmpty()) keys.requestFocus(); else grid.requestFocus();
     }
 
+    /** A Home that was built anew can come into a window that already has the focus; then nobody tells it to start the pictures. */
+    @Override protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        postDelayed(() -> { if (!ended && hasWindowFocus() && host.type == Host.HOME && !watching() && getWindowVisibility() == VISIBLE) { preview.start(); if (now != null) picture(now); } }, 700);
+    }
+
     @Override protected void onDetachedFromWindow() {
         super.onDetachedFromWindow();
         end();
