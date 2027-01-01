@@ -2,6 +2,9 @@
 
 ## 2.4.1
 
+**New**
+- The version you have is written in the bottom left corner of the settings tab, on the television and on the phone.
+
 **Fixed**
 - An update over a weak connection finishes by itself: a download that stops or breaks goes on from where it was, instead of asking to start over.
 

@@ -41,6 +41,9 @@ final class Update {
 
     static String mine(Context c) { try { return c.getPackageManager().getPackageInfo(c.getPackageName(), 0).versionName; } catch (Throwable e) { return "0"; } }
 
+    /** As it stands beside the settings. */
+    static String label(Context c) { return U.t("Version ", "גרסה ") + mine(c); }
+
     /** 2.0.00 and 2.0.0 are the same; 1.10 is newer than 1.9. */
     static int compare(String x, String y) {
         String[] p = x.replaceAll("[^0-9.]", "").split("\\."), q = y.replaceAll("[^0-9.]", "").split("\\.");

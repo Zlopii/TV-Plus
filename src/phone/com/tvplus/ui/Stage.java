@@ -79,6 +79,7 @@ final class Stage extends FrameLayout implements Rows.Owner, Rail.Owner, Preview
         grid.setLayoutManager(lm = new GridLayoutManager(a, Rows.SPANS));
         lm.setSpanSizeLookup(new GridLayoutManager.SpanSizeLookup() { @Override public int getSpanSize(int i) { return rows.span(i); } });
         grid.addItemDecoration(new Rows.Gaps(rows));
+        if (home) grid.addItemDecoration(new Version());
         grid.setItemAnimator(null);
         grid.setClipToPadding(false);
         grid.setOverScrollMode(OVER_SCROLL_NEVER);
@@ -234,6 +235,23 @@ final class Stage extends FrameLayout implements Rows.Owner, Rail.Owner, Preview
     @Override protected void onSizeChanged(int w, int h, int x, int y) {
         super.onSizeChanged(w, h, x, y);
         post(() -> { edges(); rows.notifyDataSetChanged(); requestApplyInsets(); });
+    }
+
+    /** Which version this is: in the corner at the very bottom, below the settings. */
+    private final class Version extends RecyclerView.ItemDecoration {
+        private final TextPaint p = U.paint(13, 1, U.DIM);
+        private final String s = Update.label(a);
+        private boolean last(View v) {
+            int i = grid.getChildAdapterPosition(v);
+            return rows.only == null && i >= 0 && i == rows.cells.size() - 1 && rows.cells.get(i).r != null && rows.cells.get(i).r.kind == M.SET;
+        }
+        @Override public void getItemOffsets(Rect o, View v, RecyclerView g, RecyclerView.State t) { o.set(0, 0, 0, last(v) ? U.px(22) : 0); }
+        @Override public void onDraw(Canvas c, RecyclerView g, RecyclerView.State t) {
+            for (int i = 0; i < g.getChildCount(); i++) {
+                View v = g.getChildAt(i);
+                if (last(v)) c.drawText(s, U.rtl ? U.px(16) : g.getWidth() - U.px(16) - p.measureText(s), v.getBottom() + U.px(10), p);
+            }
+        }
     }
 
     /** How far the picture on top has been pushed up. */

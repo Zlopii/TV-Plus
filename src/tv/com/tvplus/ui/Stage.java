@@ -96,6 +96,11 @@ final class Stage extends FrameLayout implements Rows.Owner, Rail.Owner, Preview
         if (h.type == Host.DETAILS || h.type == Host.SEARCH) rail.setVisibility(GONE);
         top = new Top();
         addView(top, new LayoutParams(-1, U.px(150)));
+        if (h.type == Host.HOME) {
+            LayoutParams low = new LayoutParams(-1, U.px(120), Gravity.BOTTOM);
+            addView(version = new Version(), low);
+            version.setAlpha(0);
+        }
         preview = new Preview(a, video, shots, this);
         subs = new androidx.media3.ui.SubtitleView(a, null);
         if (h.type == Host.HOME) {
@@ -583,12 +588,26 @@ final class Stage extends FrameLayout implements Rows.Owner, Rail.Owner, Preview
 
     /** Rows above the chosen one fade out under the title area. */
     private void fade() {
+        float set = 0;
         for (int i = 0; i < grid.getChildCount(); i++) {
             View v = grid.getChildAt(i);
             float t = v.getTop(), on = 1 - Math.min(1, Math.abs(t) / U.px(200));
             v.setAlpha(t >= 0 ? 1 : Math.max(0, 1 + t / U.px(160)));
             if (v instanceof Rows.Line && Math.abs(((Rows.Line) v).on - on) > .01f) { ((Rows.Line) v).on = on; v.invalidate(); }
+            int n = version == null ? -1 : grid.getChildAdapterPosition(v);
+            if (n >= 0 && n < rows.list.size() && rows.list.get(n).kind == M.SET) set = on;
         }
+        if (version != null && version.getAlpha() != set) version.setAlpha(set);
+    }
+
+    private Version version;
+    /** Which version this is: in the corner under the clock, as long as the settings are the chosen row. */
+    private final class Version extends View {
+        private final TextPaint p = U.paint(24, 1, U.DIM);
+        private final String s = Update.label(a);
+        Version() { super(a); }
+        @Override public boolean hasOverlappingRendering() { return false; }
+        @Override protected void onDraw(Canvas c) { c.drawText(s, U.rtl ? U.px(96) : getWidth() - U.px(96) - p.measureText(s), getHeight() - U.px(60), p); }
     }
 
     void busy(boolean on) {
